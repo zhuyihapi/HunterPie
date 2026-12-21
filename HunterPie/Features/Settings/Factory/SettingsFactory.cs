@@ -3,34 +3,27 @@ using HunterPie.Core.Client;
 using HunterPie.Core.Client.Configuration.Games;
 using HunterPie.Core.Domain.Enums;
 using HunterPie.Core.Extensions;
-using HunterPie.Features.Account.Config;
 using HunterPie.Features.Settings.ViewModels;
-using HunterPie.Integrations.Poogie.Version;
 using HunterPie.UI.Settings;
 using HunterPie.UI.Settings.Models;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using System.Threading.Tasks;
 
 namespace HunterPie.Features.Settings.Factory;
 
 internal class SettingsFactory(
-    PoogieVersionConnector versionConnector,
-    LocalAccountConfig localAccountConfig,
     DefaultFeatureFlags defaultFeatureFlags,
     ConfigurationAdapter configurationAdapter,
     FeatureFlagAdapter featureFlagAdapter)
 {
-    private readonly PoogieVersionConnector _versionConnector = versionConnector;
-    private readonly LocalAccountConfig _localAccountConfig = localAccountConfig;
     private readonly DefaultFeatureFlags _defaultFeatureFlags = defaultFeatureFlags;
     private readonly ConfigurationAdapter _configurationAdapter = configurationAdapter;
     private readonly FeatureFlagAdapter _featureFlagAdapter = featureFlagAdapter;
 
-    public async Task<SettingsViewModel> CreateFullAsync(Observable<GameProcessType> currentGame)
+    public SettingsViewModel CreateFull(Observable<GameProcessType> currentGame)
     {
-        ConfigurationCategoryGroup[] commonConfigurations = await BuildCommonConfigurationAsync();
+        ConfigurationCategoryGroup[] commonConfigurations = BuildCommonConfiguration();
 
         var configurations = new Dictionary<GameProcessType, ObservableCollection<ConfigurationCategoryGroup>>
         {
@@ -49,15 +42,14 @@ internal class SettingsFactory(
         return new SettingsViewModel(
             configurations: configurations,
             configurableGames: supportedConfigurations,
-            currentConfiguredGame: currentGame,
-            connector: _versionConnector
+            currentConfiguredGame: currentGame
         );
     }
 
-    public async Task<SettingsViewModel> CreatePartialAsync(GameProcessType game)
+    public SettingsViewModel CreatePartial(GameProcessType game)
     {
         GameConfig config = ClientConfigHelper.GetGameConfigBy(game);
-        ConfigurationCategoryGroup[] commonConfigurations = await BuildCommonConfigurationAsync();
+        ConfigurationCategoryGroup[] commonConfigurations = BuildCommonConfiguration();
 
         var configurations = new Dictionary<GameProcessType, ObservableCollection<ConfigurationCategoryGroup>>
         {
@@ -68,8 +60,7 @@ internal class SettingsFactory(
         return new SettingsViewModel(
             configurations: configurations,
             configurableGames: supportedConfigurations,
-            currentConfiguredGame: game,
-            connector: _versionConnector
+            currentConfiguredGame: game
         );
     }
 
@@ -94,18 +85,16 @@ internal class SettingsFactory(
             .ToObservableCollection();
     }
 
-    private async Task<ConfigurationCategoryGroup[]> BuildCommonConfigurationAsync()
+    private ConfigurationCategoryGroup[] BuildCommonConfiguration()
     {
         ObservableCollection<ConfigurationCategoryGroup> generalConfig = _configurationAdapter.Adapt(ClientConfig.Config);
-        ObservableCollection<ConfigurationCategoryGroup> accountConfig = await _localAccountConfig.BuildAccountConfigAsync();
         ObservableCollection<ConfigurationCategoryGroup> featureFlags = ClientConfig.Config.Client.EnableFeatureFlags.Value switch
         {
             true => _featureFlagAdapter.Adapt(_defaultFeatureFlags.Flags),
             _ => new ObservableCollection<ConfigurationCategoryGroup>()
         };
 
-        return accountConfig
-            .Concat(generalConfig)
+        return generalConfig
             .Concat(featureFlags)
             .ToArray();
     }

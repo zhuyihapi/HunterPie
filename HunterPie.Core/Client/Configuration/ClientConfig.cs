@@ -18,19 +18,10 @@ namespace HunterPie.Core.Client.Configuration;
     group: CommonConfigurationGroups.CLIENT)]
 public class ClientConfig : ISettings
 {
-    #region Auto Update
-    [ConfigurationProperty("ENABLE_SELF_UPDATE", group: CommonConfigurationGroups.SELF_UDPATE)]
-    public Observable<bool> EnableAutoUpdate { get; set; } = true;
-
-    [ConfigurationProperty("ENABLE_SELF_UPDATE_CONFIRMATION", group: CommonConfigurationGroups.SELF_UDPATE)]
-    [ConfigurationConditional(name: nameof(EnableAutoUpdate), withValue: true)]
+    // Preserve existing configuration values without exposing unavailable online settings.
+    public Observable<bool> EnableAutoUpdate { get; set; } = false;
     public Observable<bool> EnableAutoUpdateConfirmation { get; set; } = true;
-    #endregion
-
-    #region Supporter
-    [ConfigurationProperty("SUPPORTER_SECRET_TOKEN_STRING", group: CommonConfigurationGroups.SUPPORTER)]
     public Secret SupporterSecretToken { get; set; } = new();
-    #endregion
 
     #region General Settings
     [ConfigurationProperty("LANGUAGE_STRING", requiresRestart: true, group: CommonConfigurationGroups.GENERAL)]

@@ -5,7 +5,6 @@ using HunterPie.Features.Debug.Services;
 using HunterPie.Features.Debug.ViewModels;
 using HunterPie.Features.Debug.Views;
 using HunterPie.Features.Overlay.Services;
-using HunterPie.Integrations.Poogie.Version;
 using HunterPie.UI.Navigation;
 using HunterPie.UI.Overlay.Views;
 using HunterPie.UI.Settings;
@@ -23,7 +22,6 @@ internal class WidgetMocksProvider
     private readonly V5Config _config;
     private readonly IWidgetMocker[] _mockers;
     private readonly ConfigurationAdapter _configurationAdapter;
-    private readonly PoogieVersionConnector _poogieVersionConnector;
     private readonly IBodyNavigator _bodyNavigator;
     private readonly Dictionary<IWidgetMocker, WidgetView> _views = new();
     private readonly ObservableCollection<IWidgetSettings> _settings = new();
@@ -33,13 +31,11 @@ internal class WidgetMocksProvider
         IWidgetMocker[] mockers,
         V5Config config,
         ConfigurationAdapter configurationAdapter,
-        PoogieVersionConnector poogieVersionConnector,
         IBodyNavigator bodyNavigator)
     {
         _dispatcher = dispatcher;
         _config = config;
         _configurationAdapter = configurationAdapter;
-        _poogieVersionConnector = poogieVersionConnector;
         _bodyNavigator = bodyNavigator;
         _overlay = new OverlayManager(dispatcher, new HotkeyServiceMock(), config)
         {
@@ -80,7 +76,6 @@ internal class WidgetMocksProvider
                     DataContext = new DebugOverlayManagerViewModel(
                         manager: _overlay,
                         configurationAdapter: _configurationAdapter,
-                        poogieVersionConnector: _poogieVersionConnector,
                         bodyNavigator: _bodyNavigator,
                         settings: _settings
                     )

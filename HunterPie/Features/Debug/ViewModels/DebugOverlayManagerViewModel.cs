@@ -4,7 +4,6 @@ using HunterPie.Core.Extensions;
 using HunterPie.Core.Settings;
 using HunterPie.Features.Overlay.Services;
 using HunterPie.Features.Settings.ViewModels;
-using HunterPie.Integrations.Poogie.Version;
 using HunterPie.UI.Architecture;
 using HunterPie.UI.Navigation;
 using HunterPie.UI.Settings;
@@ -19,12 +18,10 @@ namespace HunterPie.Features.Debug.ViewModels;
 internal class DebugOverlayManagerViewModel(
     OverlayManager manager,
     ConfigurationAdapter configurationAdapter,
-    PoogieVersionConnector poogieVersionConnector,
     IBodyNavigator bodyNavigator,
     ObservableCollection<IWidgetSettings> settings) : ViewModel
 {
     private readonly ConfigurationAdapter _configurationAdapter = configurationAdapter;
-    private readonly PoogieVersionConnector _poogieVersionConnector = poogieVersionConnector;
     private readonly IBodyNavigator _bodyNavigator = bodyNavigator;
 
     public BooleanPropertyViewModel IsDesignModeEnabled
@@ -57,8 +54,7 @@ internal class DebugOverlayManagerViewModel(
                 { GameProcessType.MonsterHunterWilds, settings }
             },
             configurableGames: new ObservableCollection<GameProcessType> { GameProcessType.MonsterHunterWilds },
-            currentConfiguredGame: GameProcessType.MonsterHunterWilds,
-            connector: _poogieVersionConnector
+            currentConfiguredGame: GameProcessType.MonsterHunterWilds
         );
 
         _bodyNavigator.Navigate(viewModel);

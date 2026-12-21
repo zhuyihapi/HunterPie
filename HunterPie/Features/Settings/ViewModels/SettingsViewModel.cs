@@ -1,15 +1,10 @@
 ﻿using HunterPie.Core.Architecture;
-using HunterPie.Core.Client;
 using HunterPie.Core.Domain.Enums;
 using HunterPie.Core.Extensions;
 using HunterPie.Core.Search;
-using HunterPie.Integrations.Poogie.Common.Models;
-using HunterPie.Integrations.Poogie.Version;
-using HunterPie.Integrations.Poogie.Version.Models;
 using HunterPie.UI.Architecture;
 using HunterPie.UI.Settings.Models;
 using HunterPie.UI.Settings.ViewModels;
-using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -19,50 +14,26 @@ namespace HunterPie.Features.Settings.ViewModels;
 internal class SettingsViewModel : ViewModel
 {
     private string _query = string.Empty;
-    private readonly PoogieVersionConnector _connector;
     private readonly Dictionary<GameProcessType, ObservableCollection<IConfigurationCategory>> _configurations;
 
     public ObservableCollection<GameProcessType> ConfigurableGames { get; }
     public Observable<GameProcessType> SelectedGameConfiguration { get; }
-    public UpdateFetchStatus UpdateStatus { get; set => SetValue(ref field, value); } = UpdateFetchStatus.Fetching;
     public int CurrentTabIndex { get; set => SetValue(ref field, value); }
 
     private ObservableCollection<IConfigurationCategory> _categories;
     public ObservableCollection<IConfigurationCategory> Categories { get => _categories; set => SetValue(ref _categories, value); }
-    public DateTime SynchronizedAt { get; set => SetValue(ref field, value); } = DateTime.Now;
 
     public SettingsViewModel(
         Dictionary<GameProcessType, ObservableCollection<ConfigurationCategoryGroup>> configurations,
         ObservableCollection<GameProcessType> configurableGames,
-        Observable<GameProcessType> currentConfiguredGame,
-        PoogieVersionConnector connector)
+        Observable<GameProcessType> currentConfiguredGame)
     {
         _configurations = BuildConfigurationViewModels(configurations);
         ConfigurableGames = configurableGames;
         SelectedGameConfiguration = currentConfiguredGame;
-        _connector = connector;
         _categories = _configurations[currentConfiguredGame.Value];
 
         NavigateToFirstTab();
-    }
-
-    public async void FetchVersion()
-    {
-        UpdateStatus = UpdateFetchStatus.Fetching;
-        PoogieResult<VersionResponse> response = await _connector.Latest();
-
-        switch (response)
-        {
-            case { Error: { } }:
-                UpdateStatus = UpdateFetchStatus.Error;
-                return;
-            case { Response: { } versionResponse }:
-                var version = new Version(versionResponse.LatestVersion);
-                UpdateStatus = ClientInfo.IsVersionGreaterOrEq(version)
-                    ? UpdateFetchStatus.Latest
-                    : UpdateFetchStatus.NeedsUpdate;
-                break;
-        }
     }
 
     public void Search(string query)
@@ -88,8 +59,6 @@ internal class SettingsViewModel : ViewModel
         Search(_query);
         NavigateToFirstTab();
     }
-
-    public void ExecuteUpdate() => App.Restart();
 
     private static Dictionary<GameProcessType, ObservableCollection<IConfigurationCategory>> BuildConfigurationViewModels(
         Dictionary<GameProcessType, ObservableCollection<ConfigurationCategoryGroup>> configurations

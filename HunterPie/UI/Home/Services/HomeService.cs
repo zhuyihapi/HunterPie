@@ -86,10 +86,10 @@ internal class HomeService(
 
     private Func<Task> BuildSettingsHandler(GameProcessType gameProcessType)
     {
-        return async () =>
+        return () =>
         {
-            SettingsViewModel viewModel = await _settingsFactory.CreatePartialAsync(gameProcessType);
-            _bodyNavigator.Navigate(viewModel);
+            _bodyNavigator.Navigate(_settingsFactory.CreatePartial(gameProcessType));
+            return Task.CompletedTask;
         };
     }
 }

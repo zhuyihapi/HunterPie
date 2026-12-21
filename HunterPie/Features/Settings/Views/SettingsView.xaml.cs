@@ -44,18 +44,6 @@ public partial class SettingsView : UserControl
             vm.ChangeSettingsGroup();
     }
 
-    private void FetchVersion(object sender, RoutedEventArgs e)
-    {
-        if (DataContext is SettingsViewModel vm)
-            vm.FetchVersion();
-    }
-
-    private void OnDownloadVersionClick(object sender, RoutedEventArgs e)
-    {
-        if (DataContext is SettingsViewModel vm)
-            vm.ExecuteUpdate();
-    }
-
     private void OnTitleClick(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
