@@ -61,15 +61,8 @@ internal class AccountService(
         return model;
     }
 
-    public async Task<bool> IsValidSessionAsync()
-    {
-        if (await GetAsync() is { })
-            return true;
-
-        credentialVault.Delete();
-        this.Dispatch(toDispatch: SignOut);
-        return false;
-    }
+    // An offline session is not evidence that saved credentials are invalid.
+    public Task<bool> IsValidSessionAsync() => Task.FromResult(false);
 
     public async Task<PoogieResult<LoginResponse>?> LoginAsync(LoginRequest request)
     {

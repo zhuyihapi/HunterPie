@@ -145,21 +145,5 @@
 		                   HorizontalAlignment="Left"
 		                   DataContext="{Binding SideBarViewModel, Mode=OneWay}" />
 
-		<feedback:Prompt Grid.Row="0"
-		                 Grid.Column="0"
-		                 Grid.ColumnSpan="2"
-		                 BorderBrush="{DynamicResource Brushes.HunterPie.Supporter.Border}"
-		                 BorderThickness="0,1"
-		                 Padding="1"
-		                 Background="{DynamicResource Brushes.HunterPie.Supporter.Background}"
-		                 CloseClick="OnCloseSupporterFeedback"
-		                 Cursor="Hand"
-		                 FontSize="13"
-		                 Foreground="{DynamicResource Brushes.HunterPie.Foreground.Secondary}"
-		                 Icon="{DynamicResource ICON_PATREON}"
-		                 IsCloseable="True"
-		                 MouseLeftButtonUp="OnBannerClick"
-		                 Text="Want to support HunterPie's development and have access to BETA updates? Support the project on Patreon!"
-		                 Visibility="{Binding ShouldDisplaySupporterPrompt, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
 	</Grid>
 </UserControl>

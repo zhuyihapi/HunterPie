@@ -11,12 +11,6 @@ internal class SideBarModule : IDependencyModule
     {
         registry
             .WithSingle<ConsoleSideBarViewModel>()
-            .WithSingle<DiscordSideBarViewModel>()
-            .WithSingle<GitHubSideBarViewModel>()
-            .WithSingle<HomeSideBarViewModel>()
-            .WithSingle<PatchNotesSideBarViewModel>()
-            .WithSingle<PatreonSideBarViewModel>()
-            .WithSingle<QuestStatisticsSideBarViewModel>()
             .WithSingle<SettingsSideBarViewModel>()
             .WithSingle<ThemeSideBarViewModel>()
             .WithSingle(static (r) => SideBarProvider.Get(r))

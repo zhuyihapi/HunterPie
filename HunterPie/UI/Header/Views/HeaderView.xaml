@@ -42,8 +42,6 @@
 		<!--  Right Panel  -->
 		<StackPanel HorizontalAlignment="Right"
 		            Orientation="Horizontal">
-			<local:AccountMenuView Margin="0,0,10,0"
-			                       DataContext="{Binding AccountMenuViewModel, Mode=OneWay}" />
 
 			<buttons:Button Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
 			                Margin="2"

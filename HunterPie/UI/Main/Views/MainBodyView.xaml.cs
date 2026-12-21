@@ -1,11 +1,9 @@
 ﻿using HunterPie.Core.System;
-using HunterPie.Domain.Common;
 using HunterPie.UI.Main.ViewModels;
 using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
@@ -43,18 +41,5 @@ public partial class MainBodyView : UserControl
             return;
 
         vm.LaunchGame();
-    }
-
-    private async void OnCloseSupporterFeedback(object sender, RoutedEventArgs e)
-    {
-        if (DataContext is not MainBodyViewModel vm)
-            return;
-
-        await vm.CloseSupporterPromptAsync();
-    }
-
-    private void OnBannerClick(object sender, MouseButtonEventArgs e)
-    {
-        BrowserService.OpenUrl(CommonLinks.PATREON);
     }
 }
