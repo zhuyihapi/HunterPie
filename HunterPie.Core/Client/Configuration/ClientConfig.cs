@@ -49,7 +49,7 @@ public class ClientConfig : ISettings
 
     #region Rendering Settings
     [ConfigurationProperty("RENDERING_STRATEGY_STRING", requiresRestart: true, group: CommonConfigurationGroups.RENDERING)]
-    public Observable<RenderingStrategy> Render { get; set; } = RenderingStrategy.Software;
+    public Observable<RenderingStrategy> Render { get; set; } = RenderingStrategy.Hardware;
 
     [ConfigurationProperty("ENABLE_RENDERING_FPS_LIMIT", requiresRestart: true, group: CommonConfigurationGroups.RENDERING)]
     public Observable<bool> IsFramePerSecondLimitEnabled { get; set; } = false;
