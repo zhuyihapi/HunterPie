@@ -105,7 +105,7 @@ public class ConfigManager
         if (!File.Exists(path))
         {
             string fileName = Path.GetFileName(path);
-            Logger.Error($"'{fileName}' not registered in ConfigManager.");
+            Logger.Info($"Creating default settings for {fileName}.");
 
             WriteSettings(path);
         }
