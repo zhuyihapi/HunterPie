@@ -53,6 +53,9 @@ public partial class WidgetView
 
     private void OnRender(object sender, object e)
     {
+        if (IsVisible && e is RenderingEventArgs frame)
+            Diagnostics.PerformanceLog.Current.RecordFrame(frame.RenderingTime);
+
         DateTime now = DateTime.Now;
         Context.UpdateRenderTime(e is RenderingEventArgs frameArgs ? frameArgs.RenderingTime : TimeSpan.Zero);
 

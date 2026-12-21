@@ -43,6 +43,7 @@ public sealed class MHWildsGame : CommonGame
 
     public override IAbnormalityCategorizationService AbnormalityCategorizationService => throw new NotImplementedException();
 
+    private readonly List<nint> _despawned = new(3);
     private readonly Dictionary<nint, MHWildsMonster> _monsters = new(3);
     public override IReadOnlyCollection<IMonster> Monsters => _monsters.Values;
 
@@ -159,38 +160,35 @@ public sealed class MHWildsGame : CommonGame
             address: monsterArrayPointer,
             count: 700
         );
-        nint[] validMonsters = monsters.Where(it => !it.IsNullPointer())
-            .ToArray();
-
-        IAsyncEnumerable<(
-            nint address,
-            int magic,
-            MHWildsMonsterBasicData data
-        )> monstersToCreate = validMonsters.Where(it => !_monsters.ContainsKey(it))
-            .Select(async it => (
-                address: it,
-                magic: (int)await Memory.ReadPtrAsync(
-                    address: it,
-                    offsets: AddressMap.GetOffsets("Monster::Magic")
-                ),
-                data: await Memory.DerefPtrAsync<MHWildsMonsterBasicData>(
-                    address: it,
-                    offsets: AddressMap.GetOffsets("Monster::BasicData")
-                )
-            )).ToAsyncEnumerable();
-
-        await foreach ((nint address, int magic, MHWildsMonsterBasicData data) monster in monstersToCreate)
+        foreach (nint address in monsters)
         {
-            // 0x6D0045 are just the UTF-16 bytes for "Em", every monster asset starts with Em
-            if (monster is not { magic: 0x6D0045, data.IsEnabled: 1, data.Category: 0 })
+            if (address.IsNullPointer() || _monsters.ContainsKey(address))
                 continue;
 
-            HandleMonsterSpawn(monster.address, monster.data);
+            // Most candidates are not monsters. Reject them before requesting basic data.
+            int magic = (int)await Memory.ReadPtrAsync(
+                address: address,
+                offsets: AddressMap.GetOffsets("Monster::Magic")
+            );
+            if (magic != 0x6D0045)
+                continue;
+
+            var data = await Memory.DerefPtrAsync<MHWildsMonsterBasicData>(
+                address: address,
+                offsets: AddressMap.GetOffsets("Monster::BasicData")
+            );
+            if (data is { IsEnabled: 1, Category: 0 })
+                HandleMonsterSpawn(address, data);
         }
 
-        IEnumerable<nint> monstersToDestroy = _monsters.Keys.Where(it => !validMonsters.Contains(it));
+        // The tracked list is small. Avoid copying the entire candidate array on every poll.
+        _despawned.Clear();
+        foreach (nint address in _monsters.Keys)
+            if (Array.IndexOf(monsters, address) < 0)
+                _despawned.Add(address);
 
-        monstersToDestroy.ForEach(HandleMonsterDespawn);
+        foreach (nint address in _despawned)
+            HandleMonsterDespawn(address);
     }
 
     [ScannableMethod]

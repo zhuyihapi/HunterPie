@@ -4,6 +4,7 @@ using HunterPie.Core.Observability.Logging;
 using HunterPie.Core.Scan.Service;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Reflection;
 using System.Threading.Tasks;
 
@@ -13,6 +14,8 @@ public delegate Task AsyncMiddleware<in T>(T dto) where T : class;
 
 public delegate Task AsyncDelegate();
 
+public readonly record struct ScanMeasurement(
+    string Name, TimeSpan Elapsed, long SynchronousBytes, bool Pending, bool Failed);
 
 /// <summary>
 /// Implementation for a scannable entity, handles the scan and middlewares internally
@@ -25,7 +28,7 @@ public abstract class Scannable : IDisposable
     protected readonly IScanService ScanService;
     protected IMemoryAsync Memory => Process.Memory;
     private readonly Dictionary<Type, HashSet<Delegate>> _middlewares = new();
-    private readonly List<AsyncDelegate> _scanners = new();
+    private readonly List<(AsyncDelegate Callback, string Name)> _scanners = new();
     private readonly Dictionary<AsyncDelegate, int> _troublesomeScannables = new();
 
     protected Scannable(
@@ -64,25 +67,58 @@ public abstract class Scannable : IDisposable
     /// </summary>
     internal async Task ScanAsync()
     {
-        foreach (AsyncDelegate scanner in _scanners)
+        for (int i = 0; i < _scanners.Count; i++)
+        {
+            var (scanner, name) = _scanners[i];
             try
             {
-                await scanner.Invoke();
+                if (Measured is { } observer)
+                    await MeasureAsync(scanner, name, observer);
+                else
+                    await scanner();
             }
             catch (Exception err)
             {
                 _troublesomeScannables.TryAdd(scanner, 0);
-                _troublesomeScannables[scanner]++;
-
-                if (_troublesomeScannables[scanner] >= 3)
+                if (++_troublesomeScannables[scanner] >= 3)
                 {
                     _logger.Warning($"Scanner: {scanner.Method.Name} had multiple exceptions. Disabling scanner for now;\n{err}");
-
-                    _scanners.Remove(scanner);
-
+                    _scanners.RemoveAt(i--);
                     _troublesomeScannables.Remove(scanner);
                 }
             }
+        }
+    }
+
+    public static event Action<ScanMeasurement>? Measured;
+
+    private static async Task MeasureAsync(AsyncDelegate scanner, string name, Action<ScanMeasurement> observer)
+    {
+        long start = Stopwatch.GetTimestamp();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        long bytes = 0;
+        bool pending = false;
+        bool failed = true;
+        try
+        {
+            Task task = scanner();
+            // Count only the synchronous prefix. Continuations can run on unrelated threads.
+            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            pending = !task.IsCompleted;
+            await task;
+            failed = false;
+        }
+        finally
+        {
+            try
+            {
+                observer(new ScanMeasurement(name, Stopwatch.GetElapsedTime(start), bytes, pending, failed));
+            }
+            catch (Exception)
+            {
+                // A diagnostic failure must never count toward disabling a game scanner.
+            }
+        }
     }
 
     /// <summary>
@@ -138,7 +174,7 @@ public abstract class Scannable : IDisposable
 
     private bool Add(Type? type, AsyncDelegate scanner)
     {
-        _scanners.Add(scanner);
+        _scanners.Add((scanner, $"{GetType().Name}.{scanner.Method.Name}"));
 
         if (type is null)
             return true;
