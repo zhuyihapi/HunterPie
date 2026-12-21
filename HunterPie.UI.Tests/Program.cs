@@ -1,6 +1,9 @@
 using HunterPie.Features.Settings.ViewModels;
 using HunterPie.Core.Domain.Enums;
 using HunterPie.UI.Diagnostics;
+using HunterPie.Core.Client.Configuration.Enums;
+using HunterPie.UI.Overlay.ViewModels;
+using HunterPie.UI.Overlay.Widgets.Abnormality.ViewModel;
 using System.Globalization;
 using System.IO;
 using System.Threading;
@@ -20,10 +23,89 @@ using System.Windows.Threading;
 
 internal static class Program
 {
+    private static void CheckOverlay()
+    {
+        var bar = new AbnormalityBarViewModel(new());
+        var a = new AbnormalityViewModel { Timer = 4 };
+        var b = new AbnormalityViewModel { Timer = 2 };
+        var c = new AbnormalityViewModel { Timer = 2 };
+        var items = bar.Abnormalities;
+        items.Add(a);
+        items.Add(b);
+        items.Add(c);
+        int changes = 0;
+        items.CollectionChanged += (_, _) => changes++;
+        bar.SortAbnormalities();
+        Check(changes == 0 && items[0] == a, "sort off");
+        bar.Config.SortByAlgorithm.Value = SortBy.Lowest;
+        bar.SortAbnormalities();
+        Check(items[0] == b && items[1] == c && items[2] == a, "stable ascending effects");
+        changes = 0;
+        for (int i = 0; i < 1000; i++)
+            bar.SortAbnormalities();
+        Check(changes == 0 && bar.Abnormalities == items, "unchanged effects keep collection and order");
+        a.Timer = 1;
+        bar.SortAbnormalities();
+        Check(changes == 1 && items[0] == a, "timer refresh moves one item");
+        items.Remove(b);
+        bar.Config.SortByAlgorithm.Value = SortBy.Highest;
+        bar.SortAbnormalities();
+        Check(items[0] == c && items[1] == a, "descending after expiration");
+
+        var tray = new HunterPie.UI.Overlay.Widgets.Abnormality.View.AbnormalityBarView
+        {
+            DataContext = bar,
+            Template = new ControlTemplate(typeof(UserControl))
+        };
+        var host = new Window
+        {
+            Content = tray, Width = 50, Height = 50, Opacity = 0,
+            ShowActivated = false, ShowInTaskbar = false
+        };
+        try
+        {
+            host.Show();
+            Pump(80);
+            a.Timer = 5;
+            Pump(650);
+            Check(items[0] == a, "visible tray sorts updated timers");
+            host.Hide();
+            a.Timer = 1;
+            Pump(650);
+            Check(items[0] == a, "hidden tray suspends sorting");
+            host.Show();
+            Pump(80);
+            Check(items[0] == c, "tray resumes immediately");
+        }
+        finally
+        {
+            host.Close();
+        }
+
+        var context = new WidgetContext(bar, null, new(), null);
+        void Frame(int ms) => context.UpdateRenderTime(TimeSpan.FromMilliseconds(ms));
+        Frame(1);
+        Frame(17);
+        Check(context.RenderTime == 0, "frame text disabled");
+        context.DevelopmentSettings.IsRenderTimeEnabled.Value = true;
+        Frame(30);
+        Frame(40);
+        Check(context.RenderTime == 10, "frame text enabled");
+        context.ResetRenderTime();
+        Frame(5000);
+        Check(context.RenderTime == 10, "ignore hidden interval");
+        context.DevelopmentSettings.IsRenderTimeEnabled.Value = false;
+        Frame(5020);
+        context.DevelopmentSettings.IsRenderTimeEnabled.Value = true;
+        Frame(5070);
+        Check(context.RenderTime == 10, "ignore disabled interval");
+    }
+
     [STAThread]
     private static void Main()
     {
-        _ = new Application();
+        _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        CheckOverlay();
         ConfigurationTemplateProvider.Register(typeof(ConfigurationPropertyViewModel),
             DataTemplateFactory.Create<Button>());
         Observable<bool> enabled = new(false);
