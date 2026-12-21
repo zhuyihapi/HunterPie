@@ -118,11 +118,7 @@ public partial class App : Application
     {
         _logger.Info("Initializing HunterPie client UI");
 
-        bool shouldStart = await MainApplication.Start();
-
-        if (!shouldStart)
-            return;
-
+        await MainApplication.Start();
         MainWindow = Window;
 
         SetupTrayIcon();
@@ -169,17 +165,18 @@ public partial class App : Application
             closeButton.Click += OnTrayClockClick;
     }
 
-    private async void OnUiException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    private void OnUiException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         e.Handled = true;
-        await MainApplication.SendUiException(e.Exception);
+        _logger.Error(e.Exception.ToString());
     }
 
     public static async void Restart()
     {
         await Window.Dispatcher.InvokeAsync(Window.Hide);
 
-        await MainApplication.Restart();
+        ConfigManager.SaveAll();
+        Process.Start(ClientInfo.ClientFileName);
 
         Current.Shutdown();
     }

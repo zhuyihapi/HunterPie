@@ -29,7 +29,6 @@ internal class InitializerManager
         typeof(NativeLoggerInitializer),
         
         // Config
-        typeof(RemoteConfigSyncInitializer),
         typeof(ClientConfigMigrationInitializer),
         typeof(ClientConfigInitializer),
         typeof(ConfigManagerInitializer),
