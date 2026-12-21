@@ -89,6 +89,7 @@ public sealed class MHWildsPlayer(
 
     private nint _address;
     private nint _saveAddress;
+    private long _nextActivityUpdate;
 
     private string _name = string.Empty;
     public override string Name
@@ -571,13 +572,20 @@ public sealed class MHWildsPlayer(
             address: AddressMap.GetAbsolute("Game::SaveManager"),
             offsets: AddressMap.GetOffsets("Save::Data")
         );
-        _saveAddress = await Memory.ReadAsync<nint>(saveDataArray + (sizeof(long) * saveIndex));
+        nint saveAddress = await Memory.ReadAsync<nint>(saveDataArray + (sizeof(long) * saveIndex));
+        // Equipment needs the current save every scan. Only the slow-changing facilities can wait.
+        if (_saveAddress == saveAddress && Environment.TickCount64 < _nextActivityUpdate)
+            return;
+
+        _saveAddress = saveAddress;
+        _nextActivityUpdate = 0;
 
         await Task.WhenAll(
             GetMaterialRetrievalAsync(_saveAddress),
             GetSupportShipAsync(_saveAddress),
             GetIngredientsCenterAsync(_saveAddress)
         );
+        _nextActivityUpdate = Environment.TickCount64 + 1000;
     }
 
     private async Task GetMaterialRetrievalAsync(nint saveAddress)
@@ -598,15 +606,19 @@ public sealed class MHWildsPlayer(
             if (collector.Id.ToMaterialRetrievalSourceType() is not { } type)
                 continue;
 
-            List<MHWildsMaterialCollectorItem> items = Memory.ReadArrayOfPtrsSafeAsync<MHWildsMaterialCollectorItem>(
+            int occupied = 0;
+            await foreach (var item in Memory.ReadArrayOfPtrsSafeAsync<MHWildsMaterialCollectorItem>(
                 address: collector.ItemsPointer,
-                count: maxItems
-            ).Collect();
+                count: maxItems))
+            {
+                if (item.Count > 0)
+                    occupied++;
+            }
 
             var updateData = new UpdateMaterialCollectorData
             {
                 Collector = type,
-                Count = items.Count(it => it.Count > 0),
+                Count = occupied,
                 MaxCount = maxItems
             };
 
