@@ -50,3 +50,9 @@ dotnet run --project HunterPie.UI.Tests -c Release
 ```
 
 Run `Start-Offline.cmd` after building. It uses the user-local SDK when present. Otherwise install .NET 10 Desktop Runtime. The WPF checks use synthetic rows and a dispatcher. They measure container creation and check wheel behavior, not game performance.
+
+## Windows x64 prereleases
+
+Run `pwsh -File Scripts/Publish-Performance.ps1` on a clean performance branch to build both ZIPs and their SHA-256 files under `HunterPie/bin/packages`. The slim build checks for .NET 10 Desktop Runtime x64 at startup. The self-contained build includes it.
+
+To publish both builds together, push the tested commit to performance first and pass `-Tag vX.Y.Z-performance.N -Changes "English release notes"` with a new numeric version. Publishing uses GitHub CLI and targets zhuyihapi/HunterPie. Omitting the tag keeps both packages local.
