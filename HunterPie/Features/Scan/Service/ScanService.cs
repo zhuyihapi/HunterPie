@@ -4,7 +4,6 @@ using HunterPie.Core.Domain;
 using HunterPie.Core.Observability.Logging;
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -17,7 +16,8 @@ internal class ScanService : IControllableScanService, IDisposable
     private readonly ILogger _logger = LoggerFactory.Create();
     private Task? _task;
     private readonly HashSet<Scannable> _scannables = new();
-    private readonly ReaderWriterLockSlim _lock = new(LockRecursionPolicy.SupportsRecursion);
+    private readonly object _gate = new();
+    private Scannable[]? _snapshot;
     private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
 
     public Observable<long> ElapsedTime { get; } = 0;
@@ -51,7 +51,11 @@ internal class ScanService : IControllableScanService, IDisposable
             }
             catch (OperationCanceledException)
             {
-                _scannables.Clear();
+                lock (_gate)
+                {
+                    _scannables.Clear();
+                    _snapshot = null;
+                }
                 _logger.Debug("clearing all scannable functions");
                 return;
             }
@@ -63,50 +67,50 @@ internal class ScanService : IControllableScanService, IDisposable
 
     private void Scan(CancellationToken cancellationToken)
     {
-        _lock.EnterReadLock();
-        var readOnlyScannables = _scannables.ToImmutableArray();
-        _lock.ExitReadLock();
+        cancellationToken.ThrowIfCancellationRequested();
+        Scannable[] snapshot;
+        lock (_gate)
+            snapshot = _snapshot ??= _scannables.ToArray();
 
-        Task[] tasks = readOnlyScannables.Select(async it => await it.ScanAsync().ConfigureAwait(false))
-            .ToArray();
+        // A callback may add or remove another scanner. Keep this pass stable and
+        // avoid allocating a task array if every callback completes synchronously.
+        Task[]? tasks = null;
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            Task task = snapshot[i].ScanAsync();
+            if (tasks == null)
+            {
+                if (task.IsCompletedSuccessfully)
+                    continue;
 
-        Task.WaitAll(tasks, cancellationToken);
+                tasks = new Task[snapshot.Length];
+                Array.Fill(tasks, Task.CompletedTask, 0, i);
+            }
+            tasks[i] = task;
+        }
+
+        if (tasks != null)
+            Task.WaitAll(tasks, cancellationToken);
+        else
+            cancellationToken.ThrowIfCancellationRequested();
     }
 
     public void Add(Scannable scannable)
     {
-        try
-        {
-            _lock.EnterWriteLock();
-
-            if (_scannables.Contains(scannable))
-                return;
-
-            _scannables.Add(scannable);
-        }
-        finally
-        {
-            _lock.ExitWriteLock();
-        }
+        lock (_gate)
+            if (_scannables.Add(scannable))
+                _snapshot = null;
     }
 
     public void Remove(Scannable scannable)
     {
-        try
-        {
-            _lock.EnterWriteLock();
-
-            _scannables.Remove(scannable);
-        }
-        finally
-        {
-            _lock.ExitWriteLock();
-        }
+        lock (_gate)
+            if (_scannables.Remove(scannable))
+                _snapshot = null;
     }
 
     public void Dispose()
     {
-        _lock.Dispose();
         _task?.Dispose();
     }
 }
