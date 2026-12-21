@@ -38,7 +38,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- Monster icon -->
-                <Image Grid.Row="0"
+                <local:MonsterIconImage Grid.Row="0"
                        Grid.RowSpan="2"
                        Grid.Column="0"
                        Height="{Binding Width, RelativeSource={RelativeSource Self}}"

@@ -15,14 +15,6 @@ public partial class MonsterConfigurationsView : UserControl
         InitializeComponent();
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        if (DataContext is not MonsterConfigurationsViewModel vm)
-            return;
-
-        vm.FetchIcons();
-    }
-
     private void OnOverrideMonsterClick(object sender, RoutedEventArgs e)
     {
         if (DataContext is not MonsterConfigurationsViewModel vm)

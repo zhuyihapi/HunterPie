@@ -3,6 +3,7 @@ using HunterPie.Core.Client.Configuration.Overlay;
 using HunterPie.Core.Game.Entity.Enemy;
 using HunterPie.Core.Game.Enums;
 using HunterPie.Core.Observability.Logging;
+using HunterPie.Core.Remote;
 using HunterPie.UI.Architecture;
 using HunterPie.UI.Architecture.Images;
 using System;
@@ -141,16 +142,19 @@ public class BossMonsterViewModel(MonsterWidgetConfig config) : ViewModel
     {
         IsLoadingIcon = true;
 
-        string imageName = Em;
-        string imagePath = ClientInfo.GetPathFor($"Assets/Monsters/Icons/{imageName}.png");
+        string name = Em;
+        string imagePath = await CDN.GetMonsterIconUrl(name);
+        if (name != Em)
+            return;
 
-        if (!File.Exists(imagePath))
-            imagePath = null;
-        else if (IsQurio)
+        if (imagePath != null && IsQurio)
             imagePath = await FetchQurioIcon(imagePath);
 
-        IsLoadingIcon = false;
-        Icon = imagePath;
+        if (name == Em)
+        {
+            Icon = imagePath;
+            IsLoadingIcon = false;
+        }
     }
 
     private async Task<string> FetchQurioIcon(string defaultImagePath)
@@ -173,6 +177,7 @@ public class BossMonsterViewModel(MonsterWidgetConfig config) : ViewModel
         catch (Exception ex)
         {
             _logger.Warning($"Failed to generate Qurio icon, defaulting to non-qurio icon. Error: {ex}");
+            return defaultImagePath;
         }
 
         return imagePath;

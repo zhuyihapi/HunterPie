@@ -39,7 +39,7 @@
                          ItemTemplate="{Binding ItemTemplate, Mode=OneWay, RelativeSource={RelativeSource AncestorType={x:Type local:SearchPopup}}}">
                     <ListBox.Template>
                         <ControlTemplate>
-                            <viewer:SmoothScrollViewer>
+                            <viewer:SmoothScrollViewer CanContentScroll="True">
                                 <ItemsPresenter/>
                             </viewer:SmoothScrollViewer>
                         </ControlTemplate>

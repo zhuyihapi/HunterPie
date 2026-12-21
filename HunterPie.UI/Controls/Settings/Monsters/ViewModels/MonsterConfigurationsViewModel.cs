@@ -16,7 +16,6 @@ public class MonsterConfigurationsViewModel(
 ) : ViewModel
 {
     private readonly MonsterDetailsConfiguration _configuration = configuration;
-    private readonly MonsterConfigurationViewModel[] _elements = elements;
 
     public bool IsSearching { get; set => SetValue(ref field, value); }
 
@@ -27,12 +26,6 @@ public class MonsterConfigurationsViewModel(
             .ToObservableCollection();
 
     public MonsterGlobalConfigurationViewModel GlobalConfiguration { get; } = globalConfiguration;
-
-    public void FetchIcons()
-    {
-        foreach (MonsterConfigurationViewModel viewModel in _elements)
-            viewModel.FetchIcon();
-    }
 
     public void FilterQuery(string query)
     {
