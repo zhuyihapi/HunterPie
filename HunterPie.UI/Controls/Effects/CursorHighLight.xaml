@@ -17,6 +17,9 @@
                    Width="500"
                    Opacity="0"
                    Fill="{DynamicResource Brushes.HunterPie.Highlight}">
+            <Rectangle.RenderTransform>
+                <TranslateTransform x:Name="HighlightPosition"/>
+            </Rectangle.RenderTransform>
             <Rectangle.Style>
                 <Style TargetType="{x:Type Rectangle}">
                     <Style.Triggers>

@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -10,7 +9,6 @@ namespace HunterPie.UI.Controls.Viewer;
 public class SmoothScrollViewer : ScrollViewer
 {
     private double _totalOffset;
-    private readonly Queue<double> _offsetQueue = new();
     private bool _isScrolling;
 
     public double CurrentOffset
@@ -31,33 +29,32 @@ public class SmoothScrollViewer : ScrollViewer
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
-        double scrollableSize = IsHorizontal switch
-        {
-            true => ScrollableWidth,
-            _ => ScrollableHeight,
-        };
-
-        if (scrollableSize == 0.0)
+        double limit = IsHorizontal ? ScrollableWidth : ScrollableHeight;
+        if (limit <= 0)
             return;
 
         e.Handled = true;
+        double current = IsHorizontal ? HorizontalOffset : VerticalOffset;
+        double start = _isScrolling ? CurrentOffset : current;
+        double target = Math.Clamp((_isScrolling ? _totalOffset : current) - e.Delta / 2.0, 0, limit);
+        if (_isScrolling && target == _totalOffset)
+            return;
 
-        double offset = IsHorizontal switch
+        _totalOffset = target;
+        _isScrolling = true;
+        var animation = new DoubleAnimation(start, target, TimeSpan.FromMilliseconds(120))
         {
-            true => HorizontalOffset,
-            _ => VerticalOffset,
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
+        animation.Completed += OnAnimationCompleted;
+        BeginAnimation(CurrentOffsetProperty, animation, HandoffBehavior.SnapshotAndReplace);
+    }
 
-
-        if (!_isScrolling)
-        {
-            _totalOffset = offset;
-            CurrentOffset = offset;
-        }
-
-        double y = _totalOffset - (e.Delta / 2.0);
-        _totalOffset = Math.Min(Math.Max(0, y), scrollableSize);
-        AnimateScrolling(_totalOffset);
+    private void OnAnimationCompleted(object sender, EventArgs e)
+    {
+        CurrentOffset = _totalOffset;
+        BeginAnimation(CurrentOffsetProperty, null);
+        _isScrolling = false;
     }
 
     private static void OnCurrentOffsetChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -69,28 +66,5 @@ public class SmoothScrollViewer : ScrollViewer
             sv.ScrollToHorizontalOffset(value);
         else
             sv.ScrollToVerticalOffset(value);
-    }
-
-    private void AnimateScrolling(double offset, double duration = 200)
-    {
-        _offsetQueue.Enqueue(offset);
-        var animation = new DoubleAnimation(offset, TimeSpan.FromMilliseconds(duration))
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-            FillBehavior = FillBehavior.Stop
-        };
-        animation.Completed += OnAnimationCompleted;
-        _isScrolling = true;
-
-        BeginAnimation(CurrentOffsetProperty, animation, HandoffBehavior.Compose);
-    }
-
-    private void OnAnimationCompleted(object sender, EventArgs e)
-    {
-        if (sender is Timeline tl)
-            tl.Completed -= OnAnimationCompleted;
-
-        CurrentOffset = _offsetQueue.Dequeue();
-        _isScrolling = false;
     }
 }
