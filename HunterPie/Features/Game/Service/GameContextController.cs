@@ -59,6 +59,7 @@ internal class GameContextController(
     {
         _cancellationTokenSource = new CancellationTokenSource();
         _context = _gameContextService.Get(e.Game);
+        HunterPie.UI.Diagnostics.PerformanceLog.Current.SetGame(e.Game.Type);
 
         _logger.Debug("Initialized game context");
 
@@ -99,6 +100,7 @@ internal class GameContextController(
         _context?.Dispose();
 
         _context = null;
+        HunterPie.UI.Diagnostics.PerformanceLog.Current.SetGame(null);
 
         await _uiDispatcher.InvokeAsync(_widgetInitializers.Unload);
         await _uiDispatcher.InvokeAsync(_overlayManager.Dispose);

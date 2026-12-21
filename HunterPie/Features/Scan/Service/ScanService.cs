@@ -40,7 +40,8 @@ internal class ScanService : IControllableScanService, IDisposable
                 _stopwatch.Restart();
                 Scan(cancellationToken);
                 _stopwatch.Stop();
-                ElapsedTime.Value = _stopwatch.ElapsedTicks / TimeSpan.TicksPerMicrosecond;
+                ElapsedTime.Value = (long)_stopwatch.Elapsed.TotalMicroseconds;
+                HunterPie.UI.Diagnostics.PerformanceLog.Current.RecordScan(_stopwatch.Elapsed);
 
                 Thread.Sleep(
                     timeout: TimeSpan.FromMilliseconds(

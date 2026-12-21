@@ -1,3 +1,7 @@
+using HunterPie.UI.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Threading;
 using HunterPie.Core.Architecture;
 using HunterPie.UI.Controls.Viewer;
 using HunterPie.UI.Settings;
@@ -64,13 +68,45 @@ internal static class Program
         for (int i = 0; i < 6; i++)
             scroll.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120)
                 { RoutedEvent = Mouse.MouseWheelEvent });
+        Pump(500);
+        Height();
+        Check(Math.Abs(scroll.VerticalOffset - 360) < 1, $"wheel offset {scroll.VerticalOffset}");
+        CheckPerformanceLog();
+    }
+
+    private static void CheckPerformanceLog()
+    {
+        var log = PerformanceLog.Current;
+        Check(!log.IsRecording, "recording disabled by default");
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        log.Toggle();
+        string path = Path.Combine(PerformanceLog.Folder, log.Status);
+        log.RecordScan(TimeSpan.FromMilliseconds(2));
+        log.RecordScan(TimeSpan.FromMilliseconds(6));
+        log.RecordSettings(TimeSpan.FromMilliseconds(3), true);
+        log.RecordSettings(TimeSpan.FromMilliseconds(10), false);
+        Thread.Sleep(260);
+        Pump(1100);
+        log.Stop();
+        Pump(200);
+        var lines = File.ReadAllLines(path);
+        Check(lines.Length >= 2 && !log.IsRecording, "local CSV capture");
+        var values = lines[1].Split(',');
+        Check(values.Length == lines[0].Split(',').Length && values.Length == 17, "CSV columns");
+        Check(double.Parse(values[10], CultureInfo.InvariantCulture) >= 100, "detect UI stall");
+        Check(values[11] == "2" && values[12] == "4.000" && values[13] == "6.000", "scan metrics");
+        Check(values[14] == "1" && values[15] == "1" && values[16] == "10.000", "settings metrics");
+        Pump(1100);
+        Check(File.ReadAllLines(path).Length == lines.Length, "no samples after stop");
+    }
+
+    private static void Pump(int milliseconds)
+    {
         var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
         timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
         timer.Start();
         Dispatcher.PushFrame(frame);
-        Height();
-        Check(Math.Abs(scroll.VerticalOffset - 360) < 1, $"wheel offset {scroll.VerticalOffset}");
     }
 
     private static T Find<T>(DependencyObject root) where T : DependencyObject

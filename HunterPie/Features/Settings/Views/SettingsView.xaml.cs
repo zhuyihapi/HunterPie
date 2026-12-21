@@ -1,6 +1,8 @@
 ﻿using HunterPie.Features.Settings.ViewModels;
 using HunterPie.UI.Controls.TextBox.Events;
+using HunterPie.UI.Diagnostics;
 using System;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -42,6 +44,21 @@ public partial class SettingsView : UserControl
     {
         if (DataContext is SettingsViewModel vm)
             vm.ChangeSettingsGroup();
+    }
+
+    private void TogglePerformanceLog(object sender, RoutedEventArgs e) => PerformanceLog.Current.Toggle();
+
+    private void OpenPerformanceLogs(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(PerformanceLog.Folder);
+            HunterPie.Core.System.BrowserService.OpenFolder(PerformanceLog.Folder);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Performance logs");
+        }
     }
 
     private void OnTitleClick(object sender, MouseButtonEventArgs e)
