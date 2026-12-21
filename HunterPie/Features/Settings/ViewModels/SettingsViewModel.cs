@@ -18,6 +18,7 @@ namespace HunterPie.Features.Settings.ViewModels;
 
 internal class SettingsViewModel : ViewModel
 {
+    private string _query = string.Empty;
     private readonly PoogieVersionConnector _connector;
     private readonly Dictionary<GameProcessType, ObservableCollection<IConfigurationCategory>> _configurations;
 
@@ -66,17 +67,14 @@ internal class SettingsViewModel : ViewModel
 
     public void Search(string query)
     {
-        Categories
-            .TryCast<ConfigurationCategoryTab>()
-            .Select(it => it.Category)
-            .SelectMany(it => it.Groups.SelectMany(group => group.Properties))
-            .ForEach(it =>
-            {
-                if (it is not ConfigurationPropertyViewModel vm)
-                    return;
+        _query = query;
+        var properties = Categories.OfType<ConfigurationCategoryTab>()
+            .SelectMany(tab => tab.Category.Groups)
+            .SelectMany(group => group.Properties)
+            .OfType<ConfigurationPropertyViewModel>();
 
-                vm.IsMatch = SearchEngine.IsMatch($"{vm.Name} {vm.Description}", query);
-            });
+        foreach (var property in properties)
+            property.IsMatch = query.Length == 0 || SearchEngine.IsMatch($"{property.Name} {property.Description}", query);
     }
 
     public void ChangeSettingsGroup()
@@ -87,12 +85,13 @@ internal class SettingsViewModel : ViewModel
             return;
 
         Categories = newCategories;
+        Search(_query);
         NavigateToFirstTab();
     }
 
     public void ExecuteUpdate() => App.Restart();
 
-    private Dictionary<GameProcessType, ObservableCollection<IConfigurationCategory>> BuildConfigurationViewModels(
+    private static Dictionary<GameProcessType, ObservableCollection<IConfigurationCategory>> BuildConfigurationViewModels(
         Dictionary<GameProcessType, ObservableCollection<ConfigurationCategoryGroup>> configurations
     )
     {

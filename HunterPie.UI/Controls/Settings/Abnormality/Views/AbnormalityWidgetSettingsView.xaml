@@ -6,11 +6,10 @@
              xmlns:local="clr-namespace:HunterPie.UI.Controls.Settings.Abnormality.Views"
              xmlns:viewModels="clr-namespace:HunterPie.UI.Controls.Settings.Abnormality.ViewModels"
              xmlns:viewer="clr-namespace:HunterPie.UI.Controls.Viewer"
-             xmlns:presentation="clr-namespace:HunterPie.UI.Settings.Presentation"
+             xmlns:groups="clr-namespace:HunterPie.UI.Settings.Views"
              xmlns:buttons="clr-namespace:HunterPie.UI.Controls.Buttons"
              xmlns:image="clr-namespace:HunterPie.UI.Controls.Image"
              xmlns:textBox="clr-namespace:HunterPie.UI.Controls.TextBox"
-             xmlns:models="clr-namespace:HunterPie.UI.Settings.Models"
              xmlns:converters="clr-namespace:HunterPie.UI.Architecture.Converters"
              xmlns:localPresentation="clr-namespace:HunterPie.UI.Controls.Settings.Abnormality.Presentation"
              xmlns:assets="clr-namespace:HunterPie.UI.Architecture.Assets"
@@ -20,7 +19,6 @@
              d:DesignWidth="800"
              d:DataContext="{d:DesignInstance viewModels:AbnormalityWidgetSettingsViewModel}">
     <UserControl.Resources>
-        <presentation:ConfigurationPropertyDataTemplateSelector x:Key="ConfigurationPropertyDataTemplateSelector"/>
         <localPresentation:AbnormalityElementSelectedConverter x:Key="AbnormalityElementSelectedConverter"/>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
         <converters:IconResolver x:Key="IconResolver"/>
@@ -155,69 +153,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Configuration properties -->
-            <ItemsControl Grid.Column="0"
-                          ItemsSource="{Binding Configuration.Groups, Mode=OneTime}"
-                          d:ItemsSource="{d:SampleData ItemCount=5}">
-                <ItemsControl.Template>
-                    <ControlTemplate>
-                        <viewer:SmoothScrollViewer VerticalScrollBarVisibility="Auto">
-                            <VirtualizingStackPanel IsItemsHost="True"
-                                                    CanVerticallyScroll="True"
-                                                    VirtualizationMode="Recycling"/>
-                        </viewer:SmoothScrollViewer>
-                    </ControlTemplate>
-                </ItemsControl.Template>
-
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type models:ConfigurationGroup}">
-                        <Border Background="{DynamicResource Brushes.HunterPie.Background.Secondary}"
-                                BorderBrush="{DynamicResource Brushes.HunterPie.Border}"
-                                BorderThickness="1"
-                                CornerRadius="5"
-                                Padding="5"
-                                Margin="5,5">
-                            <StackPanel Orientation="Vertical"
-                                        Margin="0,0,0,20">
-                                <Grid Margin="0,0,10,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" 
-                                               Text="{Binding Name, Mode=OneTime}"
-                                               FontSize="15"
-                                               Foreground="{DynamicResource Brushes.HunterPie.Foreground.Tertiary}"
-                                               Margin="5"
-                                               FontWeight="Medium"/>
-                                    <Separator Grid.Column="1" 
-                                               Background="{DynamicResource Brushes.HunterPie.Border}"/>
-                                </Grid>
-                                
-                                <ItemsControl ItemsSource="{Binding Properties, Mode=OneTime}">
-                                    <ItemsControl.Template>
-                                        <ControlTemplate>
-                                            <VirtualizingStackPanel IsItemsHost="True"
-                                                                    CanVerticallyScroll="False"
-                                                                    SizeChanged="OnSizeChanged"/>
-                                        </ControlTemplate>
-                                    </ItemsControl.Template>
-
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <ContentPresenter ContentTemplateSelector="{StaticResource ConfigurationPropertyDataTemplateSelector}"
-                                                              Loaded="OnSettingPropertyLoaded">
-                                                <ContentPresenter.LayoutTransform>
-                                                    <ScaleTransform ScaleY="0"/>
-                                                </ContentPresenter.LayoutTransform>
-                                            </ContentPresenter>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <groups:SettingsGroupsView ItemsSource="{Binding Configuration.Groups}"/>
 
             <!-- Splitter -->
             <GridSplitter Grid.Column="0"
