@@ -1,7 +1,7 @@
 ﻿using HunterPie.UI.Overlay.Widgets.Abnormality.ViewModel;
 using System;
 using System.Windows;
-using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace HunterPie.UI.Overlay.Widgets.Abnormality.View;
 
@@ -10,29 +10,29 @@ namespace HunterPie.UI.Overlay.Widgets.Abnormality.View;
 /// </summary>
 public partial class AbnormalityBarView
 {
+    private readonly DispatcherTimer _sortTimer = new(DispatcherPriority.Background)
+    {
+        Interval = TimeSpan.FromMilliseconds(500)
+    };
+
     public AbnormalityBarView()
     {
         InitializeComponent();
-
+        _sortTimer.Tick += (_, _) => Sort();
+        IsVisibleChanged += (_, _) => UpdateTimer();
     }
 
-    private int _frameCounter = 0;
-    private void OnRender(object sender, EventArgs e)
+    private void Sort() => (DataContext as AbnormalityBarViewModel)?.SortAbnormalities();
+
+    private void UpdateTimer()
     {
-        if (DataContext is not AbnormalityBarViewModel vm)
-            return;
-
-        // Sort abnormalities every 60 frames
-        if (_frameCounter >= 60)
-        {
-            vm.SortAbnormalities();
-            _frameCounter = 0;
-        }
-
-        _frameCounter++;
+        bool active = IsLoaded && IsVisible;
+        if (active && !_sortTimer.IsEnabled)
+            Sort();
+        _sortTimer.IsEnabled = active;
     }
 
-    private void OnLoad(object sender, RoutedEventArgs e) => CompositionTarget.Rendering += OnRender;
+    private void OnLoad(object sender, RoutedEventArgs e) => UpdateTimer();
 
-    private void OnUnload(object sender, RoutedEventArgs e) => CompositionTarget.Rendering -= OnRender;
+    private void OnUnload(object sender, RoutedEventArgs e) => _sortTimer.Stop();
 }

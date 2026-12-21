@@ -4,7 +4,6 @@ using HunterPie.UI.Overlay.Enums;
 using HunterPie.UI.Overlay.ViewModels;
 using System;
 using System.Collections.ObjectModel;
-using System.Linq;
 
 namespace HunterPie.UI.Overlay.Widgets.Abnormality.ViewModel;
 
@@ -16,12 +15,25 @@ public class AbnormalityBarViewModel(AbnormalityWidgetConfig settings) : WidgetV
 
     public void SortAbnormalities()
     {
-        Abnormalities = Config.SortByAlgorithm.Value switch
+        SortBy mode = Config.SortByAlgorithm.Value;
+        if (mode == SortBy.Off)
+            return;
+
+        // Most ticks preserve order. Move only displaced items and keep ties stable.
+        for (int i = 1; i < Abnormalities.Count; i++)
         {
-            SortBy.Lowest => new(Abnormalities.OrderBy(e => e.Timer)),
-            SortBy.Highest => new(Abnormalities.OrderByDescending(e => e.Timer)),
-            SortBy.Off => Abnormalities,
-            _ => throw new NotImplementedException("unreachable"),
-        };
+            double timer = Abnormalities[i].Timer;
+            int target = i;
+            while (target > 0)
+            {
+                int comparison = Abnormalities[target - 1].Timer.CompareTo(timer);
+                if (mode == SortBy.Lowest ? comparison <= 0 : comparison >= 0)
+                    break;
+                target--;
+            }
+
+            if (target != i)
+                Abnormalities.Move(i, target);
+        }
     }
 }
