@@ -1,3 +1,5 @@
+using HunterPie.Features.Settings.ViewModels;
+using HunterPie.Core.Domain.Enums;
 using HunterPie.UI.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -71,7 +73,45 @@ internal static class Program
         Pump(500);
         Height();
         Check(Math.Abs(scroll.VerticalOffset - 360) < 1, $"wheel offset {scroll.VerticalOffset}");
+        CheckSettingsCache();
         CheckPerformanceLog();
+    }
+
+    private static void CheckSettingsCache()
+    {
+        const GameProcessType rise = GameProcessType.MonsterHunterRise;
+        const GameProcessType world = GameProcessType.MonsterHunterWorld;
+        Observable<GameProcessType> current = new(rise);
+        int builds = 0;
+        var rows = new Dictionary<GameProcessType, ConfigurationPropertyViewModel>();
+        var vm = new SettingsViewModel(game =>
+        {
+            builds++;
+            var row = new ConfigurationPropertyViewModel
+            {
+                Name = game.ToString(), Description = "", Group = "", RequiresRestart = false, Conditions = []
+            };
+            rows.Add(game, row);
+            return [new ConfigurationCategoryGroup("Group", [
+                new ConfigurationCategory("Tab", "", "", "", [new ConfigurationGroup("Rows", [row])])
+            ])];
+        }, [rise, world], current);
+
+        var original = vm.Categories;
+        Check(builds == 1, "build only the selected game");
+        vm.Search("World");
+        Check(!rows[rise].IsMatch, "filter first game");
+        current.Value = world;
+        vm.ChangeSettingsGroup();
+        Check(rows[world].IsMatch && vm.CurrentTabIndex == 1, "filter follows game selection");
+        vm.ClearSearch();
+        for (int i = 0; i < 100; i++)
+        {
+            current.Value = i % 2 == 0 ? world : rise;
+            vm.ChangeSettingsGroup();
+        }
+        Check(builds == 2 && ReferenceEquals(original, vm.Categories), "100 switches reuse two game models");
+        Check(rows[rise].IsMatch, "cached search results reset");
     }
 
     private static void CheckPerformanceLog()

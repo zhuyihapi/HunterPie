@@ -21,6 +21,22 @@ public partial class SettingsView : UserControl
     {
         InitializeComponent();
         _searchTimer.Tick += ApplySearch;
+        Loaded += (_, _) =>
+        {
+            if (DataContext is SettingsViewModel vm)
+            {
+                if (_pendingQuery.Length == 0)
+                    vm.ClearSearch();
+                else
+                    vm.Search(_pendingQuery);
+            }
+        };
+        Unloaded += (_, _) =>
+        {
+            _searchTimer.Stop();
+            if (DataContext is SettingsViewModel vm)
+                vm.ClearSearch();
+        };
     }
 
     private void OnSearchTextChanged(object? sender, SearchTextChangedEventArgs e)

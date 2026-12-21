@@ -49,10 +49,7 @@ internal class DebugOverlayManagerViewModel(
             .ToObservableCollection();
 
         var viewModel = new SettingsViewModel(
-            configurations: new()
-            {
-                { GameProcessType.MonsterHunterWilds, settings }
-            },
+            build: _ => settings,
             configurableGames: new ObservableCollection<GameProcessType> { GameProcessType.MonsterHunterWilds },
             currentConfiguredGame: GameProcessType.MonsterHunterWilds
         );

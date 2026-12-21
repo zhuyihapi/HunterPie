@@ -1,12 +1,14 @@
 ﻿using HunterPie.Core.Architecture;
 using HunterPie.Core.Domain.Enums;
-using HunterPie.Core.Extensions;
 using HunterPie.Core.Search;
 using HunterPie.UI.Architecture;
+using HunterPie.UI.Diagnostics;
 using HunterPie.UI.Settings.Models;
 using HunterPie.UI.Settings.ViewModels;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Linq;
 
 namespace HunterPie.Features.Settings.ViewModels;
@@ -14,7 +16,8 @@ namespace HunterPie.Features.Settings.ViewModels;
 internal class SettingsViewModel : ViewModel
 {
     private string _query = string.Empty;
-    private readonly Dictionary<GameProcessType, ObservableCollection<IConfigurationCategory>> _configurations;
+    private readonly Dictionary<GameProcessType, ObservableCollection<IConfigurationCategory>> _configurations = new();
+    private readonly Func<GameProcessType, ObservableCollection<ConfigurationCategoryGroup>> _build;
 
     public ObservableCollection<GameProcessType> ConfigurableGames { get; }
     public Observable<GameProcessType> SelectedGameConfiguration { get; }
@@ -24,14 +27,14 @@ internal class SettingsViewModel : ViewModel
     public ObservableCollection<IConfigurationCategory> Categories { get => _categories; set => SetValue(ref _categories, value); }
 
     public SettingsViewModel(
-        Dictionary<GameProcessType, ObservableCollection<ConfigurationCategoryGroup>> configurations,
+        Func<GameProcessType, ObservableCollection<ConfigurationCategoryGroup>> build,
         ObservableCollection<GameProcessType> configurableGames,
         Observable<GameProcessType> currentConfiguredGame)
     {
-        _configurations = BuildConfigurationViewModels(configurations);
+        _build = build;
         ConfigurableGames = configurableGames;
         SelectedGameConfiguration = currentConfiguredGame;
-        _categories = _configurations[currentConfiguredGame.Value];
+        _categories = GetCategories(currentConfiguredGame.Value);
 
         NavigateToFirstTab();
     }
@@ -50,7 +53,7 @@ internal class SettingsViewModel : ViewModel
 
     public void ChangeSettingsGroup()
     {
-        ObservableCollection<IConfigurationCategory> newCategories = _configurations[SelectedGameConfiguration];
+        ObservableCollection<IConfigurationCategory> newCategories = GetCategories(SelectedGameConfiguration.Value);
 
         if (Categories == newCategories)
             return;
@@ -60,25 +63,29 @@ internal class SettingsViewModel : ViewModel
         NavigateToFirstTab();
     }
 
-    private static Dictionary<GameProcessType, ObservableCollection<IConfigurationCategory>> BuildConfigurationViewModels(
-        Dictionary<GameProcessType, ObservableCollection<ConfigurationCategoryGroup>> configurations
-    )
+    private ObservableCollection<IConfigurationCategory> GetCategories(GameProcessType game)
     {
-        return configurations.ToDictionary(
-            keySelector: it => it.Key,
-            elementSelector: it =>
-                it.Value.SelectMany(group =>
-                {
-                    List<IConfigurationCategory> viewModels = new(group.Categories.Count + 1)
-                    {
-                        new ConfigurationCategoryTitle { Title = group.Name }
-                    };
+        long start = Stopwatch.GetTimestamp();
+        bool cached = _configurations.TryGetValue(game, out var categories);
+        if (categories == null)
+        {
+            categories = new();
+            foreach (var group in _build(game))
+            {
+                categories.Add(new ConfigurationCategoryTitle { Title = group.Name });
+                foreach (var category in group.Categories)
+                    categories.Add(new ConfigurationCategoryTab { Category = category });
+            }
+            _configurations.Add(game, categories);
+        }
+        PerformanceLog.Current.RecordSettings(Stopwatch.GetElapsedTime(start), cached);
+        return categories;
+    }
 
-                    viewModels.AddRange(group.Categories.Select(category => new ConfigurationCategoryTab { Category = category }));
-
-                    return viewModels;
-                }).ToObservableCollection()
-        );
+    public void ClearSearch()
+    {
+        if (_query.Length != 0)
+            Search(string.Empty);
     }
 
     private void NavigateToFirstTab()
