@@ -64,6 +64,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        HunterPie.UI.Diagnostics.PerformanceLog.Current.Stop();
         InitializerManager.Unload();
         MainApplication.Dispose();
     }

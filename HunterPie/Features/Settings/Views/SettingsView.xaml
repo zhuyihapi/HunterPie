@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:textBox="clr-namespace:HunterPie.UI.Controls.TextBox;assembly=HunterPie.UI"
+             xmlns:diagnostics="clr-namespace:HunterPie.UI.Diagnostics;assembly=HunterPie.UI"
              xmlns:viewer="clr-namespace:HunterPie.UI.Controls.Viewer;assembly=HunterPie.UI"
              xmlns:buttons="clr-namespace:HunterPie.UI.Controls.Buttons;assembly=HunterPie.UI"
              xmlns:groups="clr-namespace:HunterPie.UI.Settings.Views;assembly=HunterPie.UI"
@@ -60,6 +61,7 @@
                     <ColumnDefinition Width="1*"/>
                     <ColumnDefinition Width="1*"/>
                     <ColumnDefinition Width="1.3*"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- Game configuration -->
@@ -80,6 +82,29 @@
                 <textBox:SearchTextBox Grid.Column="2"
                                        Margin="5"
                                        OnSearchTextChanged="OnSearchTextChanged"/>
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="0,5,5,5"
+                            DataContext="{x:Static diagnostics:PerformanceLog.Current}">
+                    <buttons:Button Click="TogglePerformanceLog" Padding="8,2" ToolTip="{Binding Status}">
+                        <TextBlock VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="Debug"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                                            <Setter Property="Text" Value="● Stop"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource Brushes.HunterPie.Success}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </buttons:Button>
+                    <buttons:Button Click="OpenPerformanceLogs" Padding="8,2" Margin="4,0,0,0"
+                                    ToolTip="Open performance logs">
+                        <TextBlock Text="Logs" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
+                    </buttons:Button>
+                </StackPanel>
             </Grid>
         </Border>
 
