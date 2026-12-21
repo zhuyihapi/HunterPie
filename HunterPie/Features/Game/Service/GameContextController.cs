@@ -59,7 +59,7 @@ internal class GameContextController(
     {
         _cancellationTokenSource = new CancellationTokenSource();
         _context = _gameContextService.Get(e.Game);
-        HunterPie.UI.Diagnostics.PerformanceLog.Current.SetGame(e.Game.Type);
+        HunterPie.UI.Diagnostics.PerformanceLog.Current.SetGame(e.Game.Type, _context.Game);
 
         _logger.Debug("Initialized game context");
 

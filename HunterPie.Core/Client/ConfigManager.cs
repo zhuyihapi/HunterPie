@@ -11,6 +11,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 
 namespace HunterPie.Core.Client;
 
@@ -31,6 +32,9 @@ public class ConfigManager
     private const long MinTicks = 100 * TimeSpan.TicksPerMillisecond;
     private static readonly Dictionary<string, object> _settings = new();
     private static readonly Dictionary<string, string> _hashes = new();
+
+    private static long _writeCount;
+    public static long WriteCount => Interlocked.Read(ref _writeCount);
 
     public static event EventHandler<ConfigSaveEventArgs> OnSync;
 
@@ -152,6 +156,8 @@ public class ConfigManager
     {
         lock (_settings[path])
             ConfigHelper.WriteObject(path, _settings[path]);
+
+        Interlocked.Increment(ref _writeCount);
     }
 
     public static void BindConfiguration(string path, object data)
