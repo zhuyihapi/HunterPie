@@ -1,6 +1,5 @@
 ﻿using HunterPie.Core.Client;
 using HunterPie.Core.Client.Localization;
-using HunterPie.Core.Remote;
 using System;
 using System.ComponentModel;
 using System.IO;
@@ -16,12 +15,10 @@ public class MonsterIcon(string monsterEm) : MarkupExtension
 
     public override object ProvideValue(IServiceProvider serviceProvider)
     {
-        static async void DownloadIcon(string monsterEm) => await CDN.GetMonsterIconUrl(monsterEm);
         string imagePath = ClientInfo.GetPathFor($"Assets/Monsters/Icons/{MonsterEm}.png");
 
-        // If file doesn't exist locally, we can check for the CDN
         if (!File.Exists(imagePath))
-            DownloadIcon(MonsterEm);
+            return null;
 
         return $"pack://siteoforigin:,,,/Assets/Monsters/Icons/{MonsterEm}.png";
     }

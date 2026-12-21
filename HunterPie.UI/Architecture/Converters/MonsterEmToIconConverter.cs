@@ -1,5 +1,4 @@
 ﻿using HunterPie.Core.Client;
-using HunterPie.Core.Remote;
 using System;
 using System.Globalization;
 using System.IO;
@@ -27,7 +26,7 @@ public class MonsterEmToIconConverter : IValueConverter
         string path = Path.Combine(ClientInfo.ClientPath, @$"Assets/{imageName}");
 
         if (!File.Exists(path))
-            _ = CDN.GetMonsterIconUrl(monsterEm);
+            return null;
 
         return new ImageSourceConverter().ConvertFromString($"pack://siteoforigin:,,,/Assets/Monsters/Icons/{monsterEm}.png");
     }

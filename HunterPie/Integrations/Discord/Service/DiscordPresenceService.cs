@@ -1,5 +1,6 @@
 ﻿using DiscordRPC;
 using DiscordRPC.Message;
+using HunterPie.Core.Client;
 using HunterPie.Core.Client.Configuration.Integrations;
 using HunterPie.Core.Game;
 using HunterPie.Core.Observability.Logging;
@@ -31,6 +32,10 @@ internal class DiscordPresenceService(
 
     public void Start()
     {
+        // Do not publish game activity through the local Discord client in offline builds.
+        if (ClientInfo.IsOffline)
+            return;
+
         _client.OnReady += OnDiscordClientReady;
         _context.Game.Player.OnStageUpdate += OnPlayerStageUpdate;
         _timer.Elapsed += OnTimerTick;

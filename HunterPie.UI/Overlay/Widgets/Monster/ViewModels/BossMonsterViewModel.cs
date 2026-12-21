@@ -3,7 +3,6 @@ using HunterPie.Core.Client.Configuration.Overlay;
 using HunterPie.Core.Game.Entity.Enemy;
 using HunterPie.Core.Game.Enums;
 using HunterPie.Core.Observability.Logging;
-using HunterPie.Core.Remote;
 using HunterPie.UI.Architecture;
 using HunterPie.UI.Architecture.Images;
 using System;
@@ -145,11 +144,9 @@ public class BossMonsterViewModel(MonsterWidgetConfig config) : ViewModel
         string imageName = Em;
         string imagePath = ClientInfo.GetPathFor($"Assets/Monsters/Icons/{imageName}.png");
 
-        // If file doesn't exist locally, we can check for the CDN
         if (!File.Exists(imagePath))
-            imagePath = await CDN.GetMonsterIconUrl(imageName);
-
-        if (IsQurio)
+            imagePath = null;
+        else if (IsQurio)
             imagePath = await FetchQurioIcon(imagePath);
 
         IsLoadingIcon = false;
