@@ -6,6 +6,25 @@ General HTTP requests return an unsuccessful response without a transport. Start
 
 The client reads existing monster icons from `Assets/Monsters/Icons` under the executable directory. Missing monster icons are the only network exception. On demand the client tries the official HunterPie CDN over HTTPS, with redirects disabled, at most three downloads at a time, and a five-second HTTP timeout. Successful downloads are cached on disk. Failures leave the fallback in place with a one-minute retry cooldown. The CDN sees the requested game and monster ID. Use a separate installation directory from upstream. Steam and games launched by the user may have their own network activity.
 
+## 性能记录
+
+1. 启动后，在设置页搜索框右侧点 **Debug**。按钮显示 **● Stop** 时正在记录。切换页面或最小化后会继续记录，每次启动默认关闭。
+2. 先保持空闲 15 秒，然后在设置页切换分类、搜索和滚动。进入游戏后再记录一次完整战斗。记下卡顿发生的大致时间和当时的操作。
+3. 点 **Stop**，再点 **Logs** 打开程序目录下的 `PerformanceLogs`。每次开启会新建一个 CSV 文件。采样间隔约一秒，最后一行可能不足一秒。文件名使用本地时间，表内时间为 UTC，北京时间需加 8 小时。
+4. 对比两种渲染方式时，在渲染设置中分别选 Hardware 和 Software，每次修改后重启，尽量复现相同场景。新配置选择 Hardware，由 WPF 决定是否使用硬件加速。旧配置保留已有设置。
+
+日志只写入本地，不自动上传。内容包括时间、游戏类型、渲染设置和 HunterPie 进程性能数据，不记录角色名、聊天、搜索词或游戏内存内容。
+
+| 指标 | 读法 |
+| --- | --- |
+| `render_mode` / `wpf_tier` | Default 允许 WPF 使用硬件，SoftwareOnly 强制软件。Tier 是能力等级，无法说明实际 GPU 占用。 |
+| `interval_ms` / `cpu_pct` | 实际采样间隔和按逻辑核心数归一化的进程 CPU 占用。 |
+| `working_set_mib` / `private_mib` | 工作集和进程专用内存，单位 MiB。 |
+| `allocated_mib` / `gc_pause_ms` | 采样期间的托管分配量与 GC 暂停总时长。 |
+| `ui_delay_max_ms` | 主界面后台优先级 100 ms 心跳的最大超时量。持续阻塞可能跨行，不能直接推算游戏 FPS。 |
+| `scan_count` / `scan_avg_ms` / `scan_max_ms` | 本段成功完成的扫描轮数、平均和最长耗时，不含轮询休眠。无扫描时记 0。 |
+| `settings_hits` / `settings_misses` / `settings_max_ms` | 设置分类模型缓存命中和构建次数、单次获取最长耗时。只计模型获取，未包含后续布局绘制。 |
+
 ## Build and check on Windows
 
 Use the .NET 10 SDK and PowerShell from the repository root. The first restore and submodule checkout require internet access.
