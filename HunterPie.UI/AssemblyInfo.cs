@@ -18,3 +18,4 @@ using System.Windows.Markup;
 #endif
 
 [assembly: InternalsVisibleTo("HunterPie")]
+[assembly: InternalsVisibleTo("HunterPie.UI.Tests")]

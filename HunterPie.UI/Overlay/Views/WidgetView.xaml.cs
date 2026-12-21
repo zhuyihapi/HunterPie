@@ -3,7 +3,6 @@ using HunterPie.UI.Overlay.Enums;
 using HunterPie.UI.Overlay.ViewModels;
 using HunterPie.UI.Platform.Windows.Native;
 using System;
-using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -21,7 +20,6 @@ public partial class WidgetView
     private readonly object _sync = new();
     private bool _isClosed;
     private DateTime _lastTopMostForce;
-    private DateTime _lastRender;
 
     public WidgetContext Context => (WidgetContext)DataContext;
 
@@ -29,7 +27,14 @@ public partial class WidgetView
     {
         InitializeComponent();
 
-        CompositionTarget.Rendering += OnRender;
+        IsVisibleChanged += (_, _) =>
+        {
+            CompositionTarget.Rendering -= OnRender;
+            if (IsVisible)
+                CompositionTarget.Rendering += OnRender;
+            else
+                Context?.ResetRenderTime();
+        };
     }
 
     internal void UpdateFlags()
@@ -49,8 +54,7 @@ public partial class WidgetView
     private void OnRender(object sender, object e)
     {
         DateTime now = DateTime.Now;
-        Context.RenderTime = (now - _lastRender).TotalMilliseconds;
-        _lastRender = now;
+        Context.UpdateRenderTime(e is RenderingEventArgs frameArgs ? frameArgs.RenderingTime : TimeSpan.Zero);
 
         TimeSpan timeDiff = now - _lastTopMostForce;
 
@@ -65,15 +69,10 @@ public partial class WidgetView
     {
         lock (_sync)
         {
+            CompositionTarget.Rendering -= OnRender;
             _isClosed = true;
             base.OnClosed(e);
         }
-    }
-
-    protected override void OnClosing(CancelEventArgs e)
-    {
-        CompositionTarget.Rendering -= OnRender;
-        base.OnClosing(e);
     }
 
     private void OnMouseWheel(object sender, MouseWheelEventArgs e)
