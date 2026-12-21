@@ -5,6 +5,8 @@
               xmlns:presentation="clr-namespace:HunterPie.UI.Settings.Presentation"
               VirtualizingPanel.IsVirtualizing="True"
               VirtualizingPanel.VirtualizationMode="Recycling"
+              VirtualizingPanel.CacheLengthUnit="Pixel"
+              VirtualizingPanel.CacheLength="80"
               VirtualizingPanel.ScrollUnit="Pixel">
     <ItemsControl.Resources>
         <presentation:ConfigurationPropertyDataTemplateSelector x:Key="Templates"/>

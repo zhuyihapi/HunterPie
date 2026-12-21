@@ -6,7 +6,6 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:effects="clr-namespace:HunterPie.UI.Controls.Effects;assembly=HunterPie.UI"
              xmlns:enums="clr-namespace:HunterPie.Core.Client.Configuration.Enums;assembly=HunterPie.Core"
-             xmlns:feedback="clr-namespace:HunterPie.UI.Controls.Feedback;assembly=HunterPie.UI"
              xmlns:image="clr-namespace:HunterPie.UI.Controls.Image;assembly=HunterPie.UI"
              xmlns:markup="clr-namespace:HunterPie.UI.Architecture.Markup;assembly=HunterPie.UI"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -20,11 +19,9 @@
 	<UserControl.Resources>
 		<presentation:NavigationDataTemplateSelector x:Key="NavigationDataTemplateSelector" />
 		<converters:GameTypeToGameNameConverter x:Key="GameTypeToGameNameConverter" />
-		<BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
 	</UserControl.Resources>
 	<Grid>
 		<Grid.RowDefinitions>
-			<RowDefinition Height="Auto" />
 			<RowDefinition Height="Auto" />
 			<RowDefinition Height="*" />
 		</Grid.RowDefinitions>
@@ -34,19 +31,13 @@
 		</Grid.ColumnDefinitions>
 
 		<!--  Content Navigation  -->
-		<ContentControl x:Name="PART_NavigationHost"
-		                Grid.Row="2"
+		<ContentControl
+		                Grid.Row="1"
 		                Grid.Column="1"
-		                Content="{Binding NavigationViewModel, Mode=OneWay, NotifyOnTargetUpdated=True}"
-		                ContentTemplateSelector="{StaticResource NavigationDataTemplateSelector}"
-		                RenderTransformOrigin="0.5,0.5"
-		                TargetUpdated="OnNavigationTargetUpdated">
-			<ContentControl.RenderTransform>
-				<ScaleTransform ScaleX="1" ScaleY="1" />
-			</ContentControl.RenderTransform>
-		</ContentControl>
+		                Content="{Binding NavigationViewModel, Mode=OneWay}"
+		                ContentTemplateSelector="{StaticResource NavigationDataTemplateSelector}" />
 
-		<Border Grid.Row="1"
+		<Border Grid.Row="0"
 		        Grid.Column="0"
 		        Grid.ColumnSpan="2"
 		        Height="120"
@@ -139,7 +130,7 @@
 		</Border>
 
 		<!--  SideBar  -->
-		<views:SideBarView Grid.Row="2"
+		<views:SideBarView Grid.Row="1"
 		                   Grid.Column="0"
 		                   Grid.ColumnSpan="2"
 		                   HorizontalAlignment="Left"

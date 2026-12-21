@@ -29,6 +29,8 @@ public sealed class ConfigurationPropertyStyleSelector : StyleSelector
                 visible.Conditions.Add(new Condition(Binder.Create(condition.Property), condition.Value));
         }
 
+        // Keep a usable hit target and a non-trivial first measure before headers appear.
+        style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 32.0));
         style.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed));
         visible.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible));
         style.Triggers.Add(visible);

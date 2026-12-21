@@ -53,11 +53,13 @@ internal static class Program
             }]));
         view.ItemsSource = groups.ToArray();
         Check(Height() > 300, "scrollable groups");
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        Height();
         int realized = 0;
         for (int i = 0; i < groups.Count; i++)
             if (view.ItemContainerGenerator.ContainerFromIndex(i) != null)
                 realized++;
-        Check(realized > 0 && realized < groups.Count, $"realized {realized}/{groups.Count} groups");
+        Check(realized > 0 && realized < 20, $"realized {realized}/{groups.Count} groups");
         var scroll = Find<SmoothScrollViewer>(view);
         for (int i = 0; i < 6; i++)
             scroll.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120)
