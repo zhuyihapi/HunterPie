@@ -21,10 +21,8 @@ public class ConfigManager
 
     private static readonly FileSystemWatcher _fileSystemWatcher = new()
     {
-        Path = ClientInfo.ClientPath,
         Filter = "*.json",
         NotifyFilter = NotifyFilters.LastWrite,
-        EnableRaisingEvents = true,
         IncludeSubdirectories = true
     };
 
@@ -52,8 +50,7 @@ public class ConfigManager
     {
         path = ConfigHelper.GetFullPath(path);
 
-        if (!Directory.Exists(path))
-            _ = Directory.CreateDirectory(Path.GetDirectoryName(path));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
         if (_settings.ContainsKey(path))
             return;
@@ -74,6 +71,7 @@ public class ConfigManager
         };
         Action<string> debounceReload = reloadSetting.Debounce(200);
 
+        _fileSystemWatcher.Path = ConfigStorage.Root;
         _fileSystemWatcher.Changed += (_, args) =>
         {
             if (!Settings.ContainsKey(args.FullPath))
@@ -102,6 +100,7 @@ public class ConfigManager
                 debounceReload(args.FullPath);
             }
         };
+        _fileSystemWatcher.EnableRaisingEvents = true;
     }
 
     public static void Reload(string path)

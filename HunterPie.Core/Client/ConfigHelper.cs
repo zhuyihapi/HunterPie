@@ -56,9 +56,6 @@ public static class ConfigHelper
 
     public static string GetFullPath(string path)
     {
-        if (!Path.IsPathFullyQualified(path))
-            path = Path.Combine(ClientInfo.ClientPath, path);
-
-        return path;
+        return Path.IsPathFullyQualified(path) ? path : Path.GetFullPath(path, ConfigStorage.Root);
     }
 }

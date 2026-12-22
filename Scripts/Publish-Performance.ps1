@@ -40,8 +40,6 @@ try {
         foreach ($file in 'config.json','internal','PerformanceLogs','HunterPie_Log.txt','Backups','Assets\Monsters\Icons') {
             if (Test-Path "$stage\$file") { throw "Unexpected user data: $file" }
         }
-        # This build does not include the optional C++ module. Never copy a user's profile.
-        '{"Version":4,"Client":{"EnableNativeModule":false}}' | Set-Content "$stage\config.json" -Encoding utf8NoBOM
         Copy-Item LICENSE -Destination $stage
         $licenses = New-Item -ItemType Directory "$stage\Licenses"
         Copy-Item LICENSES/*.txt -Destination $licenses.FullName
@@ -81,7 +79,8 @@ Unofficial fork: https://github.com/zhuyihapi/HunterPie/tree/$sha
 Changes: local performance capture, settings cache, UI and scan optimizations.
 Extract the complete archive to a NEW writable folder outside Temp, then run HunterPie.exe.
 $requirements
-Do not overwrite an existing config.json.
+Settings are shared across builds in %LOCALAPPDATA%\HunterPie. Existing settings there take priority.
+To import a legacy config.json, place it next to HunterPie.exe before the first launch.
 No optional C++ module. Some World/Rise damage statistics may be unavailable.
 Cloud services are disabled. Missing monster icons can be fetched from the upstream CDN.
 Use Debug / Stop / Logs to record local performance samples.
