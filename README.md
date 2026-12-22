@@ -28,6 +28,12 @@ Game detection, settings, and the overlay run locally. Updates, accounts, teleme
 - **Self-contained (Windows x64)** includes the runtime.
 
 
+### Settings
+
+Both Windows builds use `%LOCALAPPDATA%\HunterPie\config.json` for the current Windows user. Paste `%LOCALAPPDATA%\HunterPie` into File Explorer to open the folder. Feature flags and local account settings live in its `internal` subfolder.
+
+On startup HunterPie copies missing settings from the folder containing `HunterPie.exe`. Existing AppData files take priority and the old files stay in place. If you extract the new build to a different folder, copy your old `config.json` next to the new executable before first launch to import it. Later upgrades reuse the AppData copy. Performance logs and cached monster icons stay in the application folder.
+
 ## Tests and coverage
 
 The coverage badge updates after successful Windows checks on `main`. It measures lines exercised by the Core tests across **Core, DI, Integrations, and Platforms**. WPF checks run separately. The desktop app and native code are excluded.
