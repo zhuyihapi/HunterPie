@@ -53,35 +53,32 @@ internal class WindowsMemory(IntPtr handle) : IMemoryAsync
             : ReadStructureAsync<T>(address, count);
     }
 
-    public async Task<IntPtr> ReadAsync(IntPtr address, int[] offsets)
+    public Task<IntPtr> ReadAsync(IntPtr address, int[] offsets) =>
+        ReadChainAsync(address, offsets, offsetFirst: false);
+
+    public Task<IntPtr> ReadPtrAsync(IntPtr address, int[] offsets) =>
+        ReadChainAsync(address, offsets, offsetFirst: true);
+
+    private Task<nint> ReadChainAsync(nint address, int[] offsets, bool offsetFirst)
     {
-        foreach (int offset in offsets)
+        if (offsets.Length == 0)
+            return Task.FromResult(address);
+
+        // Each step depends on the previous result. Schedule the entire chain once.
+        return Task.Run(() =>
         {
-            IntPtr nextAddress = await ReadAsync<IntPtr>(address);
+            nint current = address;
+            foreach (int offset in offsets)
+            {
+                nint source = offsetFirst ? current + offset : current;
+                if (!Kernel32.ReadPointer(_handle, source, out nint next, (nuint)IntPtr.Size, out nuint read)
+                    || read != (nuint)IntPtr.Size || next == 0)
+                    return IntPtr.Zero;
 
-            if (nextAddress == IntPtr.Zero)
-                return IntPtr.Zero;
-
-            address = nextAddress + offset;
-        }
-
-        return address;
-    }
-
-    public async Task<IntPtr> ReadPtrAsync(IntPtr address, int[] offsets)
-    {
-        foreach (int offset in offsets)
-        {
-            IntPtr newAddress = address + offset;
-            IntPtr nextAddress = await ReadAsync<IntPtr>(newAddress);
-
-            if (nextAddress == IntPtr.Zero)
-                return IntPtr.Zero;
-
-            address = nextAddress;
-        }
-
-        return address;
+                current = offsetFirst ? next : next + offset;
+            }
+            return current;
+        });
     }
 
     public async Task<T> DerefAsync<T>(IntPtr address, int[] offsets) where T : struct
