@@ -44,10 +44,9 @@ public sealed class MHWildsGame : CommonGame
     public override IAbnormalityCategorizationService AbnormalityCategorizationService => throw new NotImplementedException();
 
     private readonly MonsterDiscoveryScheduler _discovery;
-    private readonly List<(nint Address, MHWildsMonsterBasicData Data)> _spawned = new(3);
+    private readonly MonsterDiscoveryBatch<MHWildsMonster> _batch;
     private MonsterCandidateCache _candidates = new();
     private int _resetCandidates;
-    private readonly List<nint> _despawned = new(3);
     private readonly Dictionary<nint, MHWildsMonster> _monsters = new(3);
     public override IReadOnlyCollection<IMonster> Monsters => _monsters.Values;
 
@@ -134,10 +133,11 @@ public sealed class MHWildsGame : CommonGame
             cryptoService: _cryptoService,
             localizationRepository: _localizationRepository
         );
+        _batch = new(_monsters, static monster => monster.BasicData, HandleMonsterDespawn, HandleMonsterSpawn);
         AsyncDelegate discover = GetMonstersAsync;
         _discovery = new MonsterDiscoveryScheduler(
             () => RunMeasuredAsync(discover, nameof(MHWildsGame) + "." + nameof(GetMonstersAsync)),
-            PublishMonsters, TimeProvider.System);
+            _batch.Publish, TimeProvider.System);
         _player.OnStageUpdate += (_, _) =>
         {
             Interlocked.Exchange(ref _resetCandidates, 1);
@@ -168,10 +168,11 @@ public sealed class MHWildsGame : CommonGame
 
     private async Task GetMonstersAsync()
     {
-        _spawned.Clear();
-        _despawned.Clear();
         if (Interlocked.Exchange(ref _resetCandidates, 0) != 0)
+        {
             _candidates = new MonsterCandidateCache();
+            _batch.BeginStage();
+        }
 
         nint monsterArrayPointer = await Memory.ReadAsync(
             address: AddressMap.GetAbsolute("Game::EnemyManager"),
@@ -181,6 +182,7 @@ public sealed class MHWildsGame : CommonGame
             return;
 
         nint[]? monsters = await MonsterListSnapshot.ReadAsync(Memory, monsterArrayPointer);
+        _batch.Begin(monsters);
         if (monsters == null || _discovery.ShouldStop)
             return;
 
@@ -190,7 +192,7 @@ public sealed class MHWildsGame : CommonGame
             if (_discovery.ShouldStop)
                 return;
 
-            if (address.IsNullPointer() || _monsters.ContainsKey(address) || !_candidates.ShouldCheck(address))
+            if (address.IsNullPointer() || !_batch.NeedsIdentity(address) || !_candidates.ShouldCheck(address))
                 continue;
 
             // Most candidates are not monsters. Reject them before requesting basic data.
@@ -205,32 +207,24 @@ public sealed class MHWildsGame : CommonGame
             {
                 // A zero can mean an incomplete read or an object still initializing.
                 if (magic != 0)
+                {
                     _candidates.Reject(address);
+                    _batch.Reject(address);
+                }
                 continue;
             }
 
-            var data = await Memory.DerefPtrAsync<MHWildsMonsterBasicData>(
+            nint basic = await Memory.ReadPtrAsync(
                 address: address,
                 offsets: AddressMap.GetOffsets("Monster::BasicData")
             );
-            if (data is { IsEnabled: 1, Category: 0 })
-                _spawned.Add((address, data));
+            if (basic == 0 || _discovery.ShouldStop)
+                continue;
+
+            var data = await Memory.TryReadArrayAsync<MHWildsMonsterBasicData>(basic, 1);
+            if (data is [var valid])
+                _batch.Observe(address, valid);
         }
-
-        // The tracked list is small. Avoid copying the entire candidate array on every poll.
-        foreach (nint address in _monsters.Keys)
-            if (Array.IndexOf(monsters, address) < 0)
-                _despawned.Add(address);
-    }
-
-    private void PublishMonsters()
-    {
-        foreach (var (address, data) in _spawned)
-            if (!_monsters.ContainsKey(address))
-                HandleMonsterSpawn(address, data);
-
-        foreach (nint address in _despawned)
-            HandleMonsterDespawn(address);
     }
 
     [ScannableMethod]
