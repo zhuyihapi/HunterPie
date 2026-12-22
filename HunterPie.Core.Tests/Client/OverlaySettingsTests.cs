@@ -28,7 +28,12 @@ public class OverlaySettingsTests
         try
         {
             string path = Path.Combine(folder.FullName, "overlay.json");
-            ConfigHelper.WriteObject(path, settings);
+            // A shorter save must replace the entire previous document, with no stale tail.
+            var removed = new AbnormalityWidgetConfig();
+            settings.AbnormalityTray.Trays.Trays.Add(removed);
+            Assert.IsTrue(ConfigHelper.TryWriteObject(path, settings));
+            settings.AbnormalityTray.Trays.Trays.Remove(removed);
+            Assert.IsTrue(ConfigHelper.TryWriteObject(path, settings));
             JsonProvider.Populate(ConfigHelper.ReadObject(path), restored);
         }
         finally
