@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -26,6 +26,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\HunterPie.Platforms\HunterPie.Platforms.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Exercise the same XML registrations and game data as client startup. -->
+    <Compile Include="../HunterPie/Domain/Interfaces/IInitializer.cs" Link="Startup/IInitializer.cs" />
+    <Compile Include="../HunterPie/Internal/Initializers/MapperFactoryInitializer.cs" Link="Startup/MapperFactoryInitializer.cs" />
+    <None Include="../HunterPie/Game/**/MonsterData.xml"
+          Link="Game/%(RecursiveDir)MonsterData.xml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ProjectExtensions><VisualStudio><UserProperties BuildVersion_StartDate="2000/1/1" /></VisualStudio></ProjectExtensions>
