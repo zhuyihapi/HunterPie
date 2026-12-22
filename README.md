@@ -33,9 +33,6 @@ See [Windows test runs](https://github.com/zhuyihapi/HunterPie/actions/workflows
 
 Run `pwsh -File Scripts/Test-Windows.ps1` locally with the .NET 10 SDK and the Localization submodule initialized.
 
-## Releases
-
-Pushing a tag such as `v2.14.0-performance.1` runs the Windows checks, builds both x64 packages, verifies their SHA-256 checksums, and publishes a [prerelease](https://github.com/zhuyihapi/HunterPie/releases). Running the [release workflow](https://github.com/zhuyihapi/HunterPie/actions/workflows/release.yml) manually only tests and packages the build.
 
 ## Documentation
 
