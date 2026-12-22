@@ -20,15 +20,21 @@ public class WorldMonsterPartTests
 
         part.Update(new MHWMonsterPartStructure { Counter = 0, MaxHealth = 100, Health = 25 });
         Assert.AreEqual(25f, part.Flinch);
+        Assert.AreEqual(100f, part.MaxFlinch);
         Assert.AreEqual(125f, part.Health);
+        Assert.AreEqual(200f, part.MaxHealth);
 
         part.Update(new MHWMonsterPartStructure { Counter = 1, MaxHealth = 100, Health = 100 });
         Assert.AreEqual(100f, part.Flinch);
+        Assert.AreEqual(100f, part.MaxFlinch);
         Assert.AreEqual(100f, part.Health);
+        Assert.AreEqual(200f, part.MaxHealth);
 
         // The first break leaves three full cycles until the next break.
         part.Update(new MHWMonsterPartStructure { Counter = 2, MaxHealth = 100, Health = 100 });
         Assert.AreEqual(100f, part.Flinch);
+        Assert.AreEqual(100f, part.MaxFlinch);
         Assert.AreEqual(300f, part.Health);
+        Assert.AreEqual(500f, part.MaxHealth);
     }
 }

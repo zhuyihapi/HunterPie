@@ -1,8 +1,10 @@
+using HunterPie.Core.Game.Entity.Party;
 using HunterPie.Core.Game.Enums;
 using HunterPie.Core.Native.IPC.Models.Common;
 using HunterPie.Integrations.Datasources.MonsterHunterRise.Definitions;
 using HunterPie.Integrations.Datasources.MonsterHunterRise.Entity.Party;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace HunterPie.Core.Tests;
@@ -36,21 +38,34 @@ public class RisePartyTests
                 RawDamage = 40,
                 ElementalDamage = 12
             };
-            party.Update(snapshot);
-            party.Update(new EntityDamageData
-            {
-                Entity = new() { Index = hunter.ToPetData().Index, Type = EntityType.PET },
-                RawDamage = 9
-            });
-
             var player = party.Members.Single(member => member.Type == MemberType.Player);
             var pet = party.Members.Single(member => member.Type == MemberType.Pet);
-            Assert.AreEqual(52, player.Damage);
-            Assert.AreEqual(9, pet.Damage);
+            List<int> refreshes = new();
+            void RecordDamage(object? sender, IPartyMember member) => refreshes.Add(member.Damage);
 
-            party.Update(snapshot);
-            Assert.AreEqual(52, player.Damage);
-            Assert.AreEqual(9, pet.Damage);
+            player.OnDamageDealt += RecordDamage;
+            try
+            {
+                party.Update(snapshot);
+                party.Update(new EntityDamageData
+                {
+                    Entity = new() { Index = hunter.ToPetData().Index, Type = EntityType.PET },
+                    RawDamage = 9
+                });
+
+                CollectionAssert.AreEqual(new[] { 52 }, refreshes);
+                Assert.AreEqual(52, player.Damage);
+                Assert.AreEqual(9, pet.Damage);
+
+                party.Update(snapshot);
+                CollectionAssert.AreEqual(new[] { 52 }, refreshes);
+                Assert.AreEqual(52, player.Damage);
+                Assert.AreEqual(9, pet.Damage);
+            }
+            finally
+            {
+                player.OnDamageDealt -= RecordDamage;
+            }
 
             party.Remove(hunter.Index);
             Assert.AreEqual(0, party.Members.Count);
