@@ -180,18 +180,10 @@ public sealed class MHWildsGame : CommonGame
         if (_discovery.ShouldStop)
             return;
 
-        if (monsterArrayPointer == 0)
-        {
-            // No active list during stage transitions. Do not read through a null pointer.
-            _candidates.BeginPass(0, Environment.TickCount64);
-            _despawned.AddRange(_monsters.Keys);
+        nint[]? monsters = await MonsterListSnapshot.ReadAsync(Memory, monsterArrayPointer);
+        if (monsters == null || _discovery.ShouldStop)
             return;
-        }
 
-        nint[] monsters = await Memory.ReadDynamicArraySafeAsync(
-            address: monsterArrayPointer,
-            count: 700
-        );
         _candidates.BeginPass(monsterArrayPointer, Environment.TickCount64);
         foreach (nint address in monsters)
         {
