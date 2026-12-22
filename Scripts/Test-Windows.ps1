@@ -30,6 +30,11 @@ try {
     if ($env:GITHUB_STEP_SUMMARY) { $summary >> $env:GITHUB_STEP_SUMMARY }
     & $dotnet run --project HunterPie.UI.Tests -c Release
     if ($LASTEXITCODE) { throw 'WPF checks failed.' }
+    if ($env:GITHUB_OUTPUT) {
+        $rate = 100.0 * [int]$data.'lines-covered' / [int]$data.'lines-valid'
+        if ($rate -lt 0 -or $rate -gt 100) { throw 'Invalid line coverage.' }
+        'coverage=' + $rate.ToString('F1', [cultureinfo]::InvariantCulture) >> $env:GITHUB_OUTPUT
+    }
 } finally {
     Pop-Location
 }

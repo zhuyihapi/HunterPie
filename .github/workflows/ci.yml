@@ -12,6 +12,8 @@ permissions:
 
 jobs:
   tests:
+    outputs:
+      coverage: ${{ steps.checks.outputs.coverage }}
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -23,6 +25,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Build client and run Core and WPF checks
+        id: checks
         run: ./Scripts/Test-Windows.ps1 -Results "$env:RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -34,3 +37,34 @@ jobs:
       - name: Check formatting
         continue-on-error: true
         run: dotnet format HunterPie/HunterPie.csproj --verify-no-changes --no-restore
+
+  badge:
+    needs: tests
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: coverage-badge
+    steps:
+      - name: Publish coverage for the current main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COVERAGE: ${{ needs.tests.outputs.coverage }}
+        run: |
+          set -euo pipefail
+          [[ "$COVERAGE" =~ ^[0-9]+\.[0-9]$ ]]
+          color=$(jq -nr --argjson n "$COVERAGE" 'if $n >= 80 then "brightgreen" elif $n >= 60 then "green" elif $n >= 40 then "yellow" elif $n >= 20 then "orange" else "red" end')
+          gh auth setup-git
+          git init -b badges
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          if [[ -n "$(git ls-remote origin refs/heads/badges)" ]]; then
+            git fetch --depth=1 origin refs/heads/badges
+            git checkout --detach FETCH_HEAD
+          fi
+          jq -n --arg value "$COVERAGE%" --arg color "$color" \
+            '{schemaVersion:1, label:"Core suite line coverage", message:$value, color:$color}' > coverage.json
+          git add coverage.json
+          if git diff --cached --quiet; then exit 0; fi
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Update coverage for $GITHUB_SHA"
+          git push origin HEAD:refs/heads/badges

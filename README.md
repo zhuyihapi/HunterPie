@@ -2,7 +2,7 @@
 
 [![CodeQL](https://github.com/zhuyihapi/HunterPie/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/zhuyihapi/HunterPie/actions/workflows/codeql.yml)
 [![Windows tests](https://github.com/zhuyihapi/HunterPie/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zhuyihapi/HunterPie/actions/workflows/ci.yml)
-[![Core test suite line coverage at 30eac150: 4.8%](https://img.shields.io/badge/Core%20suite%20line%20coverage-4.8%25-red)](#tests-and-coverage)
+[![Core suite line coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fzhuyihapi%2FHunterPie%2Fbadges%2Fcoverage.json)](#tests-and-coverage)
 
 ## Performance and offline changes
 
@@ -27,7 +27,7 @@ Game detection, settings, and the overlay run locally. Updates, accounts, teleme
 
 ## Tests and coverage
 
-At [30eac150](https://github.com/zhuyihapi/HunterPie/commit/30eac150), all 28 Core tests and 35 WPF checks passed on Windows. The badge shows a snapshot of the Core suite across **Core, DI, Integrations, and Platforms**. It covered 481 of 10,027 lines (4.8%) and 157 of 3,137 branches (5.0%). The desktop app, WPF checks, and native code are outside this measurement.
+The coverage badge updates after successful Windows checks on `main`. It measures lines exercised by the Core tests across **Core, DI, Integrations, and Platforms**. WPF checks run separately. The desktop app and native code are excluded.
 
 See [Windows test runs](https://github.com/zhuyihapi/HunterPie/actions/workflows/ci.yml) for coverage summaries and downloadable Cobertura reports.
 
