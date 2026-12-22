@@ -1,5 +1,9 @@
 # HunterPie
 
+[![CodeQL](https://github.com/zhuyihapi/HunterPie/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/zhuyihapi/HunterPie/actions/workflows/codeql.yml)
+[![Windows tests](https://github.com/zhuyihapi/HunterPie/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zhuyihapi/HunterPie/actions/workflows/ci.yml)
+[![Core test suite line coverage at 30eac150: 4.8%](https://img.shields.io/badge/Core%20suite%20line%20coverage-4.8%25-red)](#tests-and-coverage)
+
 ## Performance and offline changes
 
 This fork of [HunterPie](https://github.com/Haato3o/HunterPie-v2) skips rendering work when the overlay is hidden, reduces repeated checks during Wilds monster scans, and batches automatic settings saves.
@@ -20,6 +24,18 @@ Game detection, settings, and the overlay run locally. Updates, accounts, teleme
 
 - [.NET Desktop Runtime 10.0](https://dotnet.microsoft.com/en-us/download/dotnet/thank-you/runtime-desktop-10.0.3-windows-x64-installer)
 
+
+## Tests and coverage
+
+At [30eac150](https://github.com/zhuyihapi/HunterPie/commit/30eac150), all 28 Core tests and 35 WPF checks passed on Windows. The badge shows a snapshot of the Core suite across **Core, DI, Integrations, and Platforms**. It covered 481 of 10,027 lines (4.8%) and 157 of 3,137 branches (5.0%). The desktop app, WPF checks, and native code are outside this measurement.
+
+See [Windows test runs](https://github.com/zhuyihapi/HunterPie/actions/workflows/ci.yml) for coverage summaries and downloadable Cobertura reports.
+
+Run `pwsh -File Scripts/Test-Windows.ps1` locally with the .NET 10 SDK and the Localization submodule initialized.
+
+## Releases
+
+Pushing a tag such as `v2.14.0-performance.1` runs the Windows checks, builds both x64 packages, verifies their SHA-256 checksums, and publishes a [prerelease](https://github.com/zhuyihapi/HunterPie/releases). Running the [release workflow](https://github.com/zhuyihapi/HunterPie/actions/workflows/release.yml) manually only tests and packages the build.
 
 ## Documentation
 

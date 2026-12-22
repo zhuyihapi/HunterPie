@@ -1,0 +1,63 @@
+name: Performance prerelease
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+-performance.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+  package:
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and verify both packages
+        run: |
+          ./Scripts/Publish-Performance.ps1
+          New-Item -ItemType Directory dist | Out-Null
+          foreach ($variant in 'slim', 'self-contained') {
+            $zip = @(Get-ChildItem "HunterPie/bin/packages/*/*-$variant.zip")
+            if ($zip.Count -ne 1) { throw "Expected one $variant archive." }
+            $path = $zip[0].FullName
+            $hash = (Get-FileHash $path -Algorithm SHA256).Hash
+            if ((Get-Content "$path.sha256") -ne "$hash  $($zip[0].Name)") { throw "Invalid hash for $variant." }
+            Copy-Item $path,"$path.sha256" -Destination dist
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/
+          if-no-files-found: error
+  publish:
+    if: github.event_name == 'push' && github.repository == 'zhuyihapi/HunterPie'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+      - name: Verify downloaded files and create prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+
+          for file in *-slim.zip *-self-contained.zip; do
+            test -f "$file"
+            sha256sum -c "$file.sha256"
+          done
+          gh release create "$GITHUB_REF_NAME" *.zip *.zip.sha256 --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --prerelease --generate-notes --title "HunterPie Performance $GITHUB_REF_NAME (Windows x64)" \
+            --notes "Slim requires .NET 10 Desktop Runtime x64. Self-contained includes it. Extract to a new writable folder. The optional native module is disabled."

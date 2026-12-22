@@ -9,12 +9,13 @@ $Repo = Split-Path -Parent $PSScriptRoot
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $Repo
 try {
-    if ((git branch --show-current) -ne 'performance') { throw 'Check out performance first.' }
+    if (($Tag -or !$env:GITHUB_ACTIONS) -and (git branch --show-current) -ne 'performance') { throw 'Check out performance first.' }
     if (git status --porcelain) { throw 'Commit pending changes first.' }
     $sha = git rev-parse HEAD
     $id = $sha.Substring(0,8)
     git submodule update --init Localization
     if ($LASTEXITCODE) { throw 'Localization checkout failed.' }
+    if ($Tag) { & "$PSScriptRoot/Test-Windows.ps1" }
     $dotnet = "$HOME\.dotnet\hunterpie10\dotnet.exe"
     if (!(Test-Path $dotnet)) { $dotnet='dotnet' }
     $root = Join-Path $pwd "HunterPie\bin\packages\$id-$([guid]::NewGuid().ToString('N'))"
@@ -71,7 +72,7 @@ Manual download: $download (Run apps > .NET Desktop Runtime > Windows x64)
         Copy-Item "$nuget\newtonsoft.json\13.0.1\LICENSE.md" "$licenses\Newtonsoft.Json.md"
         $mit = (Get-Content Localization/LICENSE -Raw) -replace 'Copyright \(c\) 2022 HunterPie','Copyright (c) Lachee 2018'
         $mit | Set-Content "$licenses\DiscordRichPresence.txt"
-        Invoke-WebRequest 'https://raw.githubusercontent.com/Live-Charts/Live-Charts/master/LICENSE.TXT' -OutFile "$licenses\LiveCharts.txt" -TimeoutSec 20
+        Invoke-WebRequest 'https://raw.githubusercontent.com/Live-Charts/Live-Charts/master/LICENSE.TXT' -OutFile "$licenses\LiveCharts.txt" -TimeoutSec 20 -MaximumRetryCount 2
         $version = (Get-Item "$stage\HunterPie.exe").VersionInfo.FileVersion
         @"
 HunterPie Performance $version ($id) - Windows x64
