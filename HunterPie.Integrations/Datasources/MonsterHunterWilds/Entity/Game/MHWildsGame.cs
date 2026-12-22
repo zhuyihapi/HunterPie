@@ -43,6 +43,7 @@ public sealed class MHWildsGame : CommonGame
 
     public override IAbnormalityCategorizationService AbnormalityCategorizationService => throw new NotImplementedException();
 
+    private readonly MonsterCandidateCache _candidates = new();
     private readonly List<nint> _despawned = new(3);
     private readonly Dictionary<nint, MHWildsMonster> _monsters = new(3);
     public override IReadOnlyCollection<IMonster> Monsters => _monsters.Values;
@@ -160,9 +161,10 @@ public sealed class MHWildsGame : CommonGame
             address: monsterArrayPointer,
             count: 700
         );
+        _candidates.BeginPass(monsterArrayPointer, Environment.TickCount64);
         foreach (nint address in monsters)
         {
-            if (address.IsNullPointer() || _monsters.ContainsKey(address))
+            if (address.IsNullPointer() || _monsters.ContainsKey(address) || !_candidates.ShouldCheck(address))
                 continue;
 
             // Most candidates are not monsters. Reject them before requesting basic data.
@@ -171,7 +173,12 @@ public sealed class MHWildsGame : CommonGame
                 offsets: AddressMap.GetOffsets("Monster::Magic")
             );
             if (magic != 0x6D0045)
+            {
+                // A zero can mean an incomplete read or an object still initializing.
+                if (magic != 0)
+                    _candidates.Reject(address);
                 continue;
+            }
 
             var data = await Memory.DerefPtrAsync<MHWildsMonsterBasicData>(
                 address: address,
