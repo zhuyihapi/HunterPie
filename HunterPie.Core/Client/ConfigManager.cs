@@ -33,6 +33,7 @@ public class ConfigManager
     private static readonly Dictionary<string, object> _settings = new();
     private static readonly Dictionary<string, string> _hashes = new();
 
+    private static readonly Dictionary<string, DeferredSave> Saves = new();
     private static long _writeCount;
     public static long WriteCount => Interlocked.Read(ref _writeCount);
 
@@ -58,12 +59,19 @@ public class ConfigManager
             return;
 
         _settings[path] = @default;
+        Saves[path] = new DeferredSave(() => WriteSettings(path), @default);
         Reload(path);
     }
 
     internal static void Initialize()
     {
-        Action<string> reloadSetting = Reload;
+        Action<string> reloadSetting = path =>
+        {
+            // A delayed file notification must not overwrite a newer local edit.
+            lock (_settings[path])
+                if (!Saves[path].Pending)
+                    Reload(path);
+        };
         Action<string> debounceReload = reloadSetting.Debounce(200);
 
         _fileSystemWatcher.Changed += (_, args) =>
@@ -128,7 +136,7 @@ public class ConfigManager
             return;
         }
 
-        WriteSettings(path);
+        Saves[path].SaveNow();
     }
 
     public static void SaveAll()
@@ -155,14 +163,13 @@ public class ConfigManager
     private static void WriteSettings(string path)
     {
         lock (_settings[path])
-            ConfigHelper.WriteObject(path, _settings[path]);
-
-        Interlocked.Increment(ref _writeCount);
+            if (ConfigHelper.TryWriteObject(path, _settings[path]))
+                Interlocked.Increment(ref _writeCount);
     }
 
     public static void BindConfiguration(string path, object data)
     {
-        ConfigurationBinder.Bind(data, () => Save(path));
+        ConfigurationBinder.Bind(data, Saves[ConfigHelper.GetFullPath(path)].Request);
     }
 
     [Obsolete]

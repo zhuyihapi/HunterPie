@@ -30,20 +30,27 @@ public static class ConfigHelper
         }
     }
 
-    public static void WriteObject(string path, object obj)
+    public static void WriteObject(string path, object obj) => TryWriteObject(path, obj);
+
+    internal static bool TryWriteObject(string path, object obj)
     {
         lock (Sync)
             try
             {
                 string serialized = JsonProvider.Serialize(obj);
+                if (File.Exists(path) && File.ReadAllText(path) == serialized)
+                    return false;
+
                 ReadOnlySpan<byte> buffer = Encoding.UTF8.GetBytes(serialized);
                 using FileStream stream = File.OpenWrite(path);
                 stream.SetLength(0);
                 stream.Write(buffer);
+                return true;
             }
             catch (Exception err)
             {
                 Logger.Error(err.ToString());
+                return false;
             }
     }
 
