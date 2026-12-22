@@ -55,6 +55,8 @@ public class HuntStatisticsTests
         }
 
         Assert.AreEqual(2, updates.Count);
+        Assert.AreEqual(handler.Type, updates[0].Header.Type);
+        Assert.AreEqual(handler.Version, updates[0].Header.Version);
         Assert.AreEqual(Target, updates[0].Target.ToInt64());
         Assert.AreEqual(40f, updates[0].Entities[9].RawDamage);
         var pet = updates[1].Entities[9];

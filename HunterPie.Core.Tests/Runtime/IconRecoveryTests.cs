@@ -12,8 +12,7 @@ namespace HunterPie.Core.Tests.Runtime;
 [TestClass]
 public class IconRecoveryTests
 {
-    private static readonly byte[] Icon = Convert.FromBase64String(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");
+    private static readonly byte[] Icon = TestIcons.CreatePng();
 
     private sealed class FakeCdn : HttpMessageHandler
     {
