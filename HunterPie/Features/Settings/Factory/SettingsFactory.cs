@@ -1,4 +1,4 @@
-﻿using HunterPie.Core.Architecture;
+using HunterPie.Core.Architecture;
 using HunterPie.Core.Client;
 using HunterPie.Core.Client.Configuration.Games;
 using HunterPie.Core.Domain.Enums;
@@ -40,8 +40,8 @@ internal class SettingsFactory(
 
         if (_full == null || _key != key || !ReferenceEquals(_full.SelectedGameConfiguration, currentGame))
         {
-            _full = Create(currentGame, [GameProcessType.MonsterHunterRise,
-                GameProcessType.MonsterHunterWorld, GameProcessType.MonsterHunterWilds]);
+            _full = Create(currentGame, [GameProcessType.MonsterHunterWilds,
+                GameProcessType.MonsterHunterRise, GameProcessType.MonsterHunterWorld]);
             _key = key;
         }
         else

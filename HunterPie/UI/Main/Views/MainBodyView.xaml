@@ -73,7 +73,7 @@
 				                     VerticalAlignment="Center"
 				                     Click="OnLaunchButtonClick"
 				                     ItemsSource="{Binding Games, Mode=OneTime}"
-				                     SelectedValue="{Binding SelectedGame.Value, Mode=TwoWay, Converter={StaticResource GameTypeToGameNameConverter}}">
+				                     SelectedValue="{Binding SelectedGame.Value, Mode=TwoWay}">
 					<buttons:ComboButton.Content>
 						<Grid>
 							<Grid.ColumnDefinitions>

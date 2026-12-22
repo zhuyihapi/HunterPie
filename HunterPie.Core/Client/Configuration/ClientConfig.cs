@@ -3,6 +3,7 @@ using HunterPie.Core.Client.Configuration.Enums;
 using HunterPie.Core.Converters;
 using HunterPie.Core.Domain.Enums;
 using HunterPie.Core.Domain.Generics;
+using HunterPie.Core.Domain.Mapper.Internal;
 using HunterPie.Core.Settings;
 using HunterPie.Core.Settings.Annotations;
 using HunterPie.Core.Settings.Common;
@@ -69,10 +70,32 @@ public class ClientConfig : ISettings
     public Observable<bool> EnableFeatureFlags { get; set; } = false;
     #endregion
 
-    public Observable<GameType> DefaultGameType { get; set; } = GameType.Rise;
+    // Keep both persisted keys compatible with existing profiles and their WPF bindings.
+    public Observable<GameType> DefaultGameType { get; } = GameType.Wilds;
+    public Observable<GameProcessType> LastConfiguredGame { get; } = GameProcessType.MonsterHunterWilds;
 
-    // States
-    public Observable<GameProcessType> LastConfiguredGame { get; set; } = GameProcessType.MonsterHunterRise;
+    public ClientConfig()
+    {
+        var toProcess = new GameTypeToGameProcessMapper();
+        var toGame = new GameProcessToGameTypeMapper();
+        // Observable suppresses unchanged values, so the reverse update stops immediately.
+        DefaultGameType.PropertyChanged += (_, _) =>
+        {
+            var process = toProcess.Map(DefaultGameType.Value);
+            if (process == GameProcessType.None)
+                DefaultGameType.Value = GameType.Wilds;
+            else
+                LastConfiguredGame.Value = process;
+        };
+        LastConfiguredGame.PropertyChanged += (_, _) =>
+        {
+            var process = LastConfiguredGame.Value;
+            if (process is GameProcessType.MonsterHunterRise or GameProcessType.MonsterHunterWorld or GameProcessType.MonsterHunterWilds)
+                DefaultGameType.Value = toGame.Map(process)!.Value;
+            else
+                LastConfiguredGame.Value = toProcess.Map(DefaultGameType.Value);
+        };
+    }
 
     // Themes
     [JsonConverter(typeof(ObservableCollectionConverter<string>))]

@@ -17,7 +17,7 @@ internal class MainBodyViewModel(
 
     public Observable<GameType> SelectedGame => ClientConfig.Config.Client.DefaultGameType;
 
-    public ObservableCollection<GameType> Games { get; } = new() { GameType.Rise, GameType.World, GameType.Wilds };
+    public ObservableCollection<GameType> Games { get; } = new() { GameType.Wilds, GameType.Rise, GameType.World };
 
     public void LaunchGame()
     {
