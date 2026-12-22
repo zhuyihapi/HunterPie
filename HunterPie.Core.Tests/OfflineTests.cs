@@ -41,8 +41,7 @@ public class OfflineTests
             Task<string?> first = cache.GetAsync("Rise_109");
             Task<string?> second = cache.GetAsync("Rise_109");
             Assert.AreSame(first, second);
-            handler.Response.SetResult(Convert.FromBase64String(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="));
+            handler.Response.SetResult(TestIcons.CreatePng());
             string path = Path.Combine(folder, "Rise_109.png");
             Assert.AreEqual(path, await first);
             Assert.IsTrue(File.Exists(path));
