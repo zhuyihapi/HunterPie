@@ -1,10 +1,13 @@
+using HunterPie.Core.Client.Configuration.Games;
 using HunterPie.Core.Client.Configuration.Overlay.Monster;
 using HunterPie.Core.Game.Data.Definitions;
+using HunterPie.Core.Json;
 using HunterPie.Core.Settings.Types;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace HunterPie.Core.Tests.Converters;
 
@@ -37,6 +40,31 @@ public class MonsterFilterReloadTests
 
         JsonConvert.PopulateObject("""{"AllowedAilments":[]}""", settings);
         Assert.IsFalse(settings.AllowedAilments.Any());
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task ClientReloadKeepsAilmentsForNullAndClearsThemForEmptyArray()
+    {
+        await ProductionMappers.EnsureInitializedAsync();
+        var settings = new MHWildsConfig();
+        var bound = settings.Overlay.BossesWidget.Details.AllowedAilments;
+        bound.Clear();
+        bound.Add(3);
+
+        JsonProvider.Populate("""
+            {"Overlay":{"BossesWidget":{"Details":{"AllowedAilments":null}}}}
+            """, settings);
+
+        Assert.AreSame(bound, settings.Overlay.BossesWidget.Details.AllowedAilments);
+        Assert.IsTrue(bound.SetEquals(new[] { 3 }));
+
+        JsonProvider.Populate("""
+            {"Overlay":{"BossesWidget":{"Details":{"AllowedAilments":[]}}}}
+            """, settings);
+
+        Assert.AreSame(bound, settings.Overlay.BossesWidget.Details.AllowedAilments);
+        Assert.IsFalse(bound.Any());
     }
 
     [TestMethod]

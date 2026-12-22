@@ -2,7 +2,6 @@ using HunterPie.Core.Client.Configuration.Enums;
 using HunterPie.Core.Client.Configuration.Games;
 using HunterPie.Core.Game.Data.Definitions;
 using HunterPie.Core.Game.Data.Repository;
-using HunterPie.Internal.Initializers;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Linq;
@@ -16,7 +15,7 @@ public class ShippedGameDataTests
 {
     // Use production registrations once, before the repositories cache their first lookup.
     [ClassInitialize]
-    public static Task Initialize(TestContext _) => new MapperFactoryInitializer().Init();
+    public static Task Initialize(TestContext _) => ProductionMappers.EnsureInitializedAsync();
 
     [TestMethod]
     public void SameMonsterIdUsesEachGamesPartsAndCaptureRules()
