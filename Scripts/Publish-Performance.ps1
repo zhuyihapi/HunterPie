@@ -19,6 +19,7 @@ try {
     if (!(Test-Path $dotnet)) { $dotnet='dotnet' }
     $root = Join-Path $pwd "HunterPie\bin\packages\$id-$([guid]::NewGuid().ToString('N'))"
     $assets = @()
+    $download = 'https://dotnet.microsoft.com/en-us/download/dotnet/10.0'
     foreach ($variant in 'slim', 'self-contained') {
         $standalone = $variant -eq 'self-contained'
         $name = "HunterPie-performance-$id-win-x64-$variant"
@@ -59,11 +60,10 @@ try {
             $config = Get-Content $configPath -Raw | ConvertFrom-Json
             $config.runtimeOptions.frameworks = @($desktop) + @($options.frameworks | Where-Object name -ne 'Microsoft.WindowsDesktop.App')
             $config | ConvertTo-Json -Depth 32 | Set-Content $configPath -Encoding utf8NoBOM
-            $download = 'https://dotnet.microsoft.com/download/dotnet/10.0'
             "[InternetShortcut]`r`nURL=$download" | Set-Content "$stage\Download .NET 10 Desktop Runtime (Windows x64).url" -Encoding ascii
             $requirements = @"
 Requires Microsoft .NET 10 Desktop Runtime (Windows x64). HunterPie.exe checks for it on startup.
-If prompted, choose Download, install the Desktop Runtime, then open HunterPie.exe again.
+If prompted, install the latest 10.0.x Desktop Runtime for Windows x64, then reopen HunterPie.exe.
 Manual download: $download (Run apps > .NET Desktop Runtime > Windows x64)
 首次启动如提示缺少运行时，请下载并安装 .NET 10 桌面运行时（Windows x64），再打开 HunterPie.exe。
 "@
@@ -105,7 +105,7 @@ $Changes
 
 Choose one ZIP from Assets. Both builds use commit $sha.
 
-- **slim.zip** requires [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/download/dotnet/10.0). HunterPie.exe checks at launch.
+- **slim.zip** requires [.NET 10 Desktop Runtime for Windows x64]($download). HunterPie.exe checks at launch.
 - **self-contained.zip** includes the runtime. No separate .NET installation is needed.
 
 Extract the entire archive to a new writable directory outside Temp and run HunterPie.exe. Each ZIP has a matching SHA-256 file.
