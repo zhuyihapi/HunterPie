@@ -6,11 +6,9 @@ using HunterPie.Core.Observability.Logging;
 using HunterPie.Domain.Interfaces;
 using HunterPie.Internal.Migrations;
 using Newtonsoft.Json;
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
-using Config = HunterPie.Core.Client.Configuration.Config;
 
 namespace HunterPie.Internal.Initializers;
 
@@ -28,64 +26,41 @@ internal class ClientConfigMigrationInitializer : IInitializer
 
     public Task Init()
     {
-        CreateConfigIfNeeded();
-
-        IVersionedConfig? versionedConfig = ReadSettingsAs<VersionedConfig>();
-
-        if (versionedConfig is null)
-        {
-            _logger.Error("config.json was corrupted. Generating a new one...");
-            versionedConfig = (IVersionedConfig?)Activator.CreateInstance(ClientConfig.Config.GetType());
-        }
-
-        if (!_migrators.ContainsKey(versionedConfig!.Version))
-            return Task.CompletedTask;
-
-        ISettingsMigrator migrator = _migrators[versionedConfig.Version];
-        versionedConfig = ReadSettingsAs<IVersionedConfig>(migrator.GetRequiredType());
-
-        while (_migrators.ContainsKey(versionedConfig!.Version))
-        {
-            if (!migrator.CanMigrate(versionedConfig))
-                return Task.CompletedTask;
-
-            versionedConfig = migrator.Migrate(versionedConfig);
-        }
-
-        RewriteSettings(versionedConfig);
-
+        InitializeFile(ConfigHelper.GetFullPath(ClientConfig.CONFIG_NAME));
         return Task.CompletedTask;
     }
 
-    private static void CreateConfigIfNeeded()
+    internal void InitializeFile(string configPath)
     {
-        string configPath = ClientInfo.GetPathFor(ClientConfig.CONFIG_NAME);
-
         if (!File.Exists(configPath))
-            ConfigHelper.WriteObject(configPath, new Config());
-    }
+        {
+            File.WriteAllText(configPath, JsonProvider.Serialize(new V5Config { Client = { EnableNativeModule = false } }));
+            return;
+        }
 
-    private static T? ReadSettingsAs<T>() => ReadSettingsAs<T>(typeof(T));
+        string json = File.ReadAllText(configPath);
+        var header = JsonConvert.DeserializeObject<VersionedConfig>(json);
+        if (header == null)
+        {
+            _logger.Error("Unable to read the configuration version.");
+            return;
+        }
 
-    private static T? ReadSettingsAs<T>(Type type)
-    {
-        string configPath = ClientInfo.GetPathFor(ClientInfo.CONFIG_NAME);
+        if (!_migrators.TryGetValue(header.Version, out var first))
+            return;
 
-        if (!File.Exists(configPath))
-            return default;
+        var settings = (IVersionedConfig?)JsonConvert.DeserializeObject(json, first.GetRequiredType());
+        if (settings == null)
+            return;
 
-        string rawSettings = File.ReadAllText(configPath);
+        while (_migrators.TryGetValue(settings.Version, out var migrator))
+        {
+            if (!migrator.CanMigrate(settings))
+                return;
 
-        return (T)JsonConvert.DeserializeObject(rawSettings, type);
-    }
+            settings = migrator.Migrate(settings);
+        }
 
-    private static void RewriteSettings(IVersionedConfig newSettings)
-    {
-        string serializedConfig = JsonProvider.Serialize(newSettings);
-
-        File.WriteAllText(
-            ClientInfo.GetPathFor(ClientInfo.CONFIG_NAME),
-            serializedConfig
-        );
+        File.WriteAllText(configPath, JsonProvider.Serialize(settings));
     }
 }
