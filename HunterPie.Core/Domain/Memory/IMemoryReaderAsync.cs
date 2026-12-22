@@ -12,6 +12,9 @@ public interface IMemoryReaderAsync
 
     public Task<T> ReadAsync<T>(nint address) where T : struct;
 
+    /// <summary>Returns null if any bytes of the requested unmanaged array were unavailable.</summary>
+    public Task<T[]?> TryReadArrayAsync<T>(nint address, int count) where T : unmanaged;
+
     public Task<T[]> ReadAsync<T>(nint address, int count) where T : struct;
 
     public Task<nint> ReadPtrAsync(nint address, int[] offsets);

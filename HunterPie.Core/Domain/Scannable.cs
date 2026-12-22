@@ -72,10 +72,7 @@ public abstract class Scannable : IDisposable
             var (scanner, name) = _scanners[i];
             try
             {
-                if (Measured is { } observer)
-                    await MeasureAsync(scanner, name, observer);
-                else
-                    await scanner();
+                await RunMeasuredAsync(scanner, name);
             }
             catch (Exception err)
             {
@@ -91,6 +88,9 @@ public abstract class Scannable : IDisposable
     }
 
     public static event Action<ScanMeasurement>? Measured;
+
+    protected static Task RunMeasuredAsync(AsyncDelegate scanner, string name) =>
+        Measured is { } observer ? MeasureAsync(scanner, name, observer) : scanner();
 
     private static async Task MeasureAsync(AsyncDelegate scanner, string name, Action<ScanMeasurement> observer)
     {

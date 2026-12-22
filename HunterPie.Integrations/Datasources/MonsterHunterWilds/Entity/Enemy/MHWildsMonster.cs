@@ -29,6 +29,7 @@ public sealed class MHWildsMonster : CommonMonster
     private bool _isDeadOrCaptured;
     private readonly MonsterDefinition _definition;
     private readonly MHWildsMonsterBasicData _basicData;
+    internal MHWildsMonsterBasicData BasicData => _basicData;
     private bool _isInitialized;
     private readonly ILogger _logger = LoggerFactory.Create();
 

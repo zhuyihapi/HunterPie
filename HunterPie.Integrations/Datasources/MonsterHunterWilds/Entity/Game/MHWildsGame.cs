@@ -43,8 +43,10 @@ public sealed class MHWildsGame : CommonGame
 
     public override IAbnormalityCategorizationService AbnormalityCategorizationService => throw new NotImplementedException();
 
-    private readonly MonsterCandidateCache _candidates = new();
-    private readonly List<nint> _despawned = new(3);
+    private readonly MonsterDiscoveryScheduler _discovery;
+    private readonly MonsterDiscoveryBatch<MHWildsMonster> _batch;
+    private MonsterCandidateCache _candidates = new();
+    private int _resetCandidates;
     private readonly Dictionary<nint, MHWildsMonster> _monsters = new(3);
     public override IReadOnlyCollection<IMonster> Monsters => _monsters.Values;
 
@@ -131,8 +133,15 @@ public sealed class MHWildsGame : CommonGame
             cryptoService: _cryptoService,
             localizationRepository: _localizationRepository
         );
+        _batch = new(_monsters, static monster => monster.BasicData, HandleMonsterDespawn, HandleMonsterSpawn);
+        AsyncDelegate discover = GetMonstersAsync;
+        _discovery = new MonsterDiscoveryScheduler(
+            () => RunMeasuredAsync(discover, nameof(MHWildsGame) + "." + nameof(GetMonstersAsync)),
+            _batch.Publish, TimeProvider.System);
         _player.OnStageUpdate += (_, _) =>
         {
+            Interlocked.Exchange(ref _resetCandidates, 1);
+            _discovery.Invalidate();
             _stopwatch.Restart();
             _timeElapsed = 0;
             _monsterTargetKeyManager.ClearMonsters();
@@ -151,20 +160,39 @@ public sealed class MHWildsGame : CommonGame
     }
 
     [ScannableMethod]
-    internal async Task GetMonstersAsync()
+    private Task ApplyMonsterDiscoveryAsync()
     {
+        _discovery?.Poll();
+        return Task.CompletedTask;
+    }
+
+    private async Task GetMonstersAsync()
+    {
+        if (Interlocked.Exchange(ref _resetCandidates, 0) != 0)
+        {
+            _candidates = new MonsterCandidateCache();
+            _batch.BeginStage();
+        }
+
         nint monsterArrayPointer = await Memory.ReadAsync(
             address: AddressMap.GetAbsolute("Game::EnemyManager"),
             offsets: AddressMap.GetOffsets("Environment::MonsterList")
         );
-        nint[] monsters = await Memory.ReadDynamicArraySafeAsync(
-            address: monsterArrayPointer,
-            count: 700
-        );
+        if (_discovery.ShouldStop)
+            return;
+
+        nint[]? monsters = await MonsterListSnapshot.ReadAsync(Memory, monsterArrayPointer);
+        _batch.Begin(monsters);
+        if (monsters == null || _discovery.ShouldStop)
+            return;
+
         _candidates.BeginPass(monsterArrayPointer, Environment.TickCount64);
         foreach (nint address in monsters)
         {
-            if (address.IsNullPointer() || _monsters.ContainsKey(address) || !_candidates.ShouldCheck(address))
+            if (_discovery.ShouldStop)
+                return;
+
+            if (address.IsNullPointer() || !_batch.NeedsIdentity(address) || !_candidates.ShouldCheck(address))
                 continue;
 
             // Most candidates are not monsters. Reject them before requesting basic data.
@@ -172,30 +200,31 @@ public sealed class MHWildsGame : CommonGame
                 address: address,
                 offsets: AddressMap.GetOffsets("Monster::Magic")
             );
+            if (_discovery.ShouldStop)
+                return;
+
             if (magic != 0x6D0045)
             {
                 // A zero can mean an incomplete read or an object still initializing.
                 if (magic != 0)
+                {
                     _candidates.Reject(address);
+                    _batch.Reject(address);
+                }
                 continue;
             }
 
-            var data = await Memory.DerefPtrAsync<MHWildsMonsterBasicData>(
+            nint basic = await Memory.ReadPtrAsync(
                 address: address,
                 offsets: AddressMap.GetOffsets("Monster::BasicData")
             );
-            if (data is { IsEnabled: 1, Category: 0 })
-                HandleMonsterSpawn(address, data);
+            if (basic == 0 || _discovery.ShouldStop)
+                continue;
+
+            var data = await Memory.TryReadArrayAsync<MHWildsMonsterBasicData>(basic, 1);
+            if (data is [var valid])
+                _batch.Observe(address, valid);
         }
-
-        // The tracked list is small. Avoid copying the entire candidate array on every poll.
-        _despawned.Clear();
-        foreach (nint address in _monsters.Keys)
-            if (Array.IndexOf(monsters, address) < 0)
-                _despawned.Add(address);
-
-        foreach (nint address in _despawned)
-            HandleMonsterDespawn(address);
     }
 
     [ScannableMethod]
@@ -405,6 +434,7 @@ public sealed class MHWildsGame : CommonGame
 
     public override void Dispose()
     {
+        _discovery.Dispose();
         base.Dispose();
         _cryptoService.Dispose();
         _moonChanged.Dispose();

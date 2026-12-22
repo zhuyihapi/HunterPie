@@ -44,6 +44,26 @@ internal class WindowsMemory(IntPtr handle) : IMemoryAsync
 
     public async Task<T> ReadAsync<T>(IntPtr address) where T : struct => (await ReadAsync<T>(address, 1))[0];
 
+    public Task<T[]?> TryReadArrayAsync<T>(nint address, int count) where T : unmanaged =>
+        Task.Run<T[]?>(() =>
+        {
+            if (address == 0 || count <= 0)
+                return null;
+
+            var buffer = new T[count];
+            nuint size = (nuint)MemoryMarshal.AsBytes(buffer.AsSpan()).Length;
+            var pin = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+            try
+            {
+                return Kernel32.ReadBuffer(_handle, address, pin.AddrOfPinnedObject(), size, out nuint read)
+                    && read == size ? buffer : null;
+            }
+            finally
+            {
+                pin.Free();
+            }
+        });
+
     public Task<T[]> ReadAsync<T>(IntPtr address, int count) where T : struct
     {
         Type type = typeof(T);
