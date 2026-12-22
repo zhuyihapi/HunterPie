@@ -42,4 +42,10 @@ HunterPie's official documentation can be found [here](https://docs.hunterpie.co
 
 ## Credits
 
-Thanks to Haato and all [HunterPie contributors](https://github.com/Haato3o/HunterPie-v2/graphs/contributors) for the original project. See the [license](LICENSE).
+Thanks to Haato and all [HunterPie contributors](https://github.com/Haato3o/HunterPie-v2/graphs/contributors) for the original project.
+
+## License
+
+This fork as a whole is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`).
+
+Upstream HunterPie code retains its [Apache License 2.0](LICENSES/Apache-2.0.txt) terms. The [original MIT notice](LICENSES/MIT.txt) is preserved for earlier code. Third-party components retain their respective licenses.

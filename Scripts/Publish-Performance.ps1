@@ -44,6 +44,7 @@ try {
         '{"Version":4,"Client":{"EnableNativeModule":false}}' | Set-Content "$stage\config.json" -Encoding utf8NoBOM
         Copy-Item LICENSE -Destination $stage
         $licenses = New-Item -ItemType Directory "$stage\Licenses"
+        Copy-Item LICENSES/*.txt -Destination $licenses.FullName
         Copy-Item Localization/LICENSE "$licenses\Localization.txt"
         $nuget = (Get-Content HunterPie/obj/project.assets.json -Raw | ConvertFrom-Json -AsHashtable).packageFolders.Keys | Select-Object -First 1
         if ($standalone) {
