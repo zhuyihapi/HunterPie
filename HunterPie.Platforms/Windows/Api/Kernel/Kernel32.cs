@@ -5,6 +5,10 @@ namespace HunterPie.Platforms.Windows.Api.Kernel;
 internal static class Kernel32
 {
 
+    [DllImport("kernel32.dll", EntryPoint = "ReadProcessMemory", SetLastError = true)]
+    internal static extern bool ReadPointer(
+        nint process, nint address, out nint value, nuint size, out nuint bytesRead);
+
     public const int PROCESS_ALL_ACCESS = 0x001F0FFF;
 
     [Flags]
