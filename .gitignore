@@ -1,31 +1,53 @@
-.fake
-.ionide
-.vs
-bin
-obj
-packages
-
-x64
-HunterPie.Native/Debug
-Release
-
-.env
-
-TestResults
-
-# Images
-Icons
-
+# Visual Studio, Rider and F# tooling
+.vs/
 .idea/
-
-# User-specific files
+.fake/
+.ionide/
 *.rsuser
 *.suo
 *.user
 *.userosscache
 *.sln.docstates
+*.DotSettings.user
+*.VC.db
+*.VC.opendb
 
-# Installer
+# .NET build and NuGet restore
+[Bb]in/
+[Oo]bj/
+packages/
 
-Installer/*.ttf
-Installer/installer
+# Native build outputs
+/x64/
+/Debug/
+/Release/
+/HunterPie.Native/x64/
+/HunterPie.Native/Debug/
+/HunterPie.Native/Release/
+
+# Test and coverage results
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+# Local environment
+.env
+.env.*
+!.env.example
+!.env.template
+.venv/
+__pycache__/
+*.pyc
+
+# Local image assets (keep XAML resources visible)
+/HunterPie.UI/Assets/**/Icons/
+
+# Packaging and Inno Setup output
+/deploy/*.zip
+/Scripts/deploy/*.zip
+/Installer/installer/
+
+# OS metadata
+.DS_Store
+Thumbs.db
