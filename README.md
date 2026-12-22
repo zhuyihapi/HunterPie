@@ -22,7 +22,8 @@ Game detection, settings, and the overlay run locally. Updates, accounts, teleme
 
 ### Requirements
 
-- [.NET Desktop Runtime 10.0](https://dotnet.microsoft.com/en-us/download/dotnet/thank-you/runtime-desktop-10.0.3-windows-x64-installer)
+- **Slim (Windows x64)** requires the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Choose the latest 10.0.x release under **.NET Desktop Runtime** and select **Windows x64**.
+- **Self-contained (Windows x64)** includes the runtime.
 
 
 ## Tests and coverage
