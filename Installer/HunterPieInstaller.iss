@@ -34,7 +34,6 @@ end;
 
 procedure InitializeWizard;
 begin
-  Dependency_AddDotNet100Desktop
   DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), @OnDownloadProgress);
 end;
 
@@ -66,9 +65,52 @@ begin
   Unzip(ExpandConstant(src), ExpandConstant(target));
 end;
 
+const
+  DownloadUrl = 'https://dotnet.microsoft.com/en-us/download/dotnet/10.0';
+
+function HasDesktopRuntime10: Boolean;
+var
+  Root, Folder, Version: String;
+  Entry: TFindRec;
+begin
+  Result := False;
+  if not RegQueryStringValue(HKLM32, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64',
+    'InstallLocation', Root) then
+    Root := ExpandConstant('{commonpf64}\dotnet');
+  Folder := AddBackslash(Root) + 'shared\Microsoft.WindowsDesktop.App\';
+  if FindFirst(Folder + '10.0.*', Entry) then
+  try
+    repeat
+      Version := Entry.Name;
+      if (Copy(Version, 1, 5) = '10.0.') and
+         (StrToIntDef(Copy(Version, 6, Length(Version)), -1) >= 0) and
+         FileExists(Folder + Version + '\PresentationFramework.dll') then begin
+        Result := True;
+        Break;
+      end;
+    until not FindNext(Entry);
+  finally
+    FindClose(Entry);
+  end;
+end;
+
+procedure OfferDesktopRuntime;
+var
+  ErrorCode: Integer;
+begin
+  if HasDesktopRuntime10 or WizardSilent then
+    Exit;
+  if MsgBox('HunterPie requires the .NET 10 Desktop Runtime for Windows x64.' + #13#10 +
+    'Open Microsoft''s download page to install the latest 10.0.x Desktop Runtime?' + #13#10 + DownloadUrl, mbConfirmation, MB_YESNO) = IDYES then
+    if not ShellExecAsOriginalUser('open', DownloadUrl, '', '', SW_SHOWNORMAL,
+      ewNoWait, ErrorCode) then
+      MsgBox('Please open ' + DownloadUrl, mbInformation, MB_OK);
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   if CurPageID = wpReady then begin
+    OfferDesktopRuntime;
     DownloadPage.Clear;
     DownloadPage.Add('https://api.hunterpie.com/v1/version/latest', 'latest.zip', '');
     DownloadPage.Show;
