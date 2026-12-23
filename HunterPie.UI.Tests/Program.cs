@@ -21,7 +21,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
-internal static class Program
+internal static partial class Program
 {
     private static void CheckOverlay()
     {
@@ -200,7 +200,7 @@ internal static class Program
     {
         var log = PerformanceLog.Current;
         Check(!log.IsRecording, "recording disabled by default");
-        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        string idle = log.Status;
         log.Toggle();
         string path = Path.Combine(PerformanceLog.Folder, log.Status);
         log.RecordScan(TimeSpan.FromMilliseconds(2));
@@ -214,8 +214,9 @@ internal static class Program
         for (int i = 0; i < 300; i++)
             GC.KeepAlive(new byte[30000]);
         Pump(1100);
-        log.Stop();
-        Pump(200);
+        StopTwice(log);
+        Until(() => log.Status == idle, "return to idle after recording");
+        CheckClosed(path);
         var lines = File.ReadAllLines(path);
         Check(lines.Length >= 2 && !log.IsRecording, "local CSV capture");
         var values = lines[1].Split(',');
@@ -227,8 +228,13 @@ internal static class Program
         Check(File.ReadAllLines(Path.ChangeExtension(path, "scans.csv"))[0].Contains("sync_alloc_bytes"), "scanner CSV");
         Check(Array.Exists(File.ReadAllLines(Path.ChangeExtension(path, "allocations.csv")),
             line => line.Contains("System.Byte[]")), "runtime allocation sampling");
-        Pump(1100);
-        Check(File.ReadAllLines(path).Length == lines.Length, "no samples after stop");
+        CheckImmediateStop();
+        CheckRestartDuringWrite();
+        CheckWriteFailure(failOnOpen: true);
+        CheckWriteFailure(failOnOpen: false);
+        CheckWriteFailure(failOnOpen: false, queueRestart: true);
+        CheckExitTimeout();
+        CheckRecordingAtShutdown();
     }
 
     private static void Pump(int milliseconds)

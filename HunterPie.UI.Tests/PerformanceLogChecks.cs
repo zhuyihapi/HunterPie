@@ -1,0 +1,390 @@
+using HunterPie.Core.Game.Entity.Enemy;
+using HunterPie.Core.Game.Entity.Game;
+using HunterPie.Core.Game.Entity.Party;
+using HunterPie.Core.Game.Entity.Player;
+using HunterPie.Core.Domain;
+using HunterPie.Core.Domain.Enums;
+using HunterPie.UI.Diagnostics;
+using System;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Diagnostics.Tracing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Threading;
+
+internal static partial class Program
+{
+    private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);
+
+    // Drive the real PeriodicTimer without relying on a particular disk speed.
+    private sealed class RecordingClock : TimeProvider, ITimer
+    {
+        private Action _tick;
+        private long _ticks;
+        public bool Running => _tick != null;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddTicks(GetTimestamp());
+        public void Advance(TimeSpan time) => Interlocked.Add(ref _ticks, time.Ticks);
+
+        public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (Running)
+                throw new InvalidOperationException("Two active recording timers");
+            _tick = () => callback(state);
+            return this;
+        }
+
+        public void Tick()
+        {
+            Advance(TimeSpan.FromSeconds(1));
+            _tick();
+        }
+        public bool Change(TimeSpan dueTime, TimeSpan period) => throw new NotSupportedException();
+        public void Dispose() => _tick = null;
+        public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
+    }
+
+    private sealed class TestWriter(string path, Action beforeRow) :
+        StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+    {
+        public override void WriteLine(string value)
+        {
+            if (Application.Current.Dispatcher.CheckAccess())
+                throw new InvalidOperationException("CSV write on the dispatcher");
+            if (!value.StartsWith("utc,", StringComparison.Ordinal))
+                beforeRow();
+            base.WriteLine(value);
+        }
+    }
+
+    private sealed class WriteGate : IDisposable
+    {
+        private readonly ManualResetEventSlim _release = new();
+        public volatile bool Entered;
+
+        public void Block()
+        {
+            Entered = true;
+            if (!_release.Wait(Watchdog))
+                throw new TimeoutException("Test did not release the writer");
+        }
+
+        public void Release() => _release.Set();
+        public void Dispose() => _release.Dispose();
+    }
+
+    private static void Until(Func<bool> ready, string operation)
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (!ready())
+        {
+            if (elapsed.Elapsed > Watchdog)
+                throw new TimeoutException(operation);
+            Pump(10);
+        }
+    }
+
+    // These WPF integration checks run in their own process. Inspect the actual
+    // subscriptions, since a detached flag alone would hide a leaked handler.
+    private static Action<ScanMeasurement> Measurements =>
+        (Action<ScanMeasurement>)typeof(Scannable).GetField(nameof(Scannable.Measured),
+            BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+
+    private static (DispatcherTimer Heartbeat, AllocationSampler Listener) Sources(PerformanceLog log)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        object session = typeof(PerformanceLog).GetField("_session", flags).GetValue(log);
+        return ((DispatcherTimer)session.GetType().GetField("_heartbeat", flags).GetValue(session),
+            (AllocationSampler)session.GetType().GetField("_sampler", flags).GetValue(session));
+    }
+
+    // Other profilers can keep the runtime provider enabled. Check whether
+    // this specific listener still receives newly created sources instead.
+    private static bool Listening(AllocationSampler listener)
+    {
+        string name = $"RecordingProbe-{Guid.NewGuid()}";
+        bool seen = false;
+        void Observe(object sender, EventSourceCreatedEventArgs e) => seen |= e.EventSource.Name == name;
+        listener.EventSourceCreated += Observe;
+        try
+        {
+            using var probe = new EventSource(name);
+            return seen;
+        }
+        finally
+        {
+            listener.EventSourceCreated -= Observe;
+        }
+    }
+
+    private static void CheckDetached((DispatcherTimer Heartbeat, AllocationSampler Listener) sources)
+    {
+        Check(!sources.Heartbeat.IsEnabled, "heartbeat stopped");
+        Check(Measurements == null, "scanner observer removed");
+        Check(!Listening(sources.Listener), "GC listener detached");
+    }
+
+    private static string StartRecording(PerformanceLog log)
+    {
+        log.Toggle();
+        Check(log.IsRecording && !log.HasError && Sources(log).Heartbeat.IsEnabled && Listening(Sources(log).Listener)
+            && Measurements.GetInvocationList().Length == 1, "one active set of recording sources");
+        return Path.Combine(PerformanceLog.Folder, log.Status);
+    }
+
+    private static void StopTwice(PerformanceLog log)
+    {
+        Task writer = log.Completion;
+        Check(log.Stop() == writer && log.Stop() == writer && !log.IsRecording, "Stop shares one completion");
+        // No pumping here. The same worker must be able to finish during OnExit.
+        writer.WaitAsync(Watchdog).GetAwaiter().GetResult();
+    }
+
+    private static void CheckClosed(string path)
+    {
+        foreach (string file in new[] { path, Path.ChangeExtension(path, "scans.csv"), Path.ChangeExtension(path, "allocations.csv") })
+        {
+            using var stream = File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+        Console.WriteLine("PASS three CSV files reopened exclusively");
+    }
+
+    private static void CheckImmediateStop()
+    {
+        var clock = new RecordingClock();
+        var log = new PerformanceLog(clock);
+        string path = StartRecording(log);
+        var sources = Sources(log);
+        log.RecordScan(TimeSpan.FromMilliseconds(7));
+        Measurements(new("BeforeTick", TimeSpan.FromMilliseconds(1), 20, false, false));
+        StopTwice(log);
+        CheckDetached(sources);
+        CheckClosed(path);
+        string[] rows = File.ReadAllLines(path);
+        string[] scans = File.ReadAllLines(Path.ChangeExtension(path, "scans.csv"));
+        Check(!clock.Running && rows.Length == 2 && rows[1].Split(',')[12] == "7.000" &&
+            scans.Length == 2 && scans[1].Contains(",BeforeTick,1,"), "one final interval before the first tick");
+    }
+
+    private class GameStub : DispatchProxy
+    {
+        private Func<string, object> _read;
+
+        public static T Create<T>(Func<string, object> read) where T : class
+        {
+            T proxy = Create<T, GameStub>();
+            ((GameStub)(object)proxy)._read = read;
+            return proxy;
+        }
+
+        protected override object Invoke(MethodInfo method, object[] args) => _read(method.Name);
+    }
+
+    private static void CheckRestartDuringWrite()
+    {
+        var clock = new RecordingClock();
+        using var gate = new WriteGate();
+        var log = new PerformanceLog(clock, path => new TestWriter(path, gate.Block));
+        int monsters = 2, partySize = 1;
+        var party = GameStub.Create<IParty>(_ => partySize);
+        var player = GameStub.Create<IPlayer>(_ => party);
+        var game = GameStub.Create<IGame>(method => method switch
+        {
+            "get_Monsters" => new IMonster[monsters],
+            "get_Player" => player,
+            _ => throw new NotSupportedException(method)
+        });
+        log.SetGame(GameProcessType.MonsterHunterRise, game);
+        string first = StartRecording(log);
+        var sources = Sources(log);
+        log.RecordScan(TimeSpan.FromMilliseconds(2));
+        clock.Tick();
+        try
+        {
+            Until(() => gate.Entered, "first tick blocked in the writer");
+            clock.Advance(TimeSpan.FromMilliseconds(300));
+            log.RecordScan(TimeSpan.FromMilliseconds(6));
+            Action<ScanMeasurement> oldObserver = Measurements;
+            oldObserver(new("DuringWrite", TimeSpan.Zero, 0, false, false));
+            (monsters, partySize) = (1, 3);
+            Task closing = log.Stop();
+            (monsters, partySize) = (4, 2);
+            Check(log.Stop() == closing && !closing.IsCompleted, "Stop does not wait for a blocked write");
+            clock.Advance(TimeSpan.FromSeconds(5));
+            CheckDetached(sources);
+            log.SetGame(GameProcessType.MonsterHunterWorld);
+            log.Toggle();
+            log.Toggle();
+            Check(!log.RestartPending && !log.IsRecording, "pending restart can be cancelled");
+            log.Toggle();
+            log.RecordScan(TimeSpan.FromMilliseconds(99));
+            oldObserver(new("Late", TimeSpan.Zero, 0, false, false));
+            Check(log.RestartPending && !log.IsRecording && !clock.Running && log.Completion == closing,
+                "restart waits for prior files to close");
+            CheckDetached(sources);
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        Until(() => log.IsRecording, "queued restart");
+        string second = Path.Combine(PerformanceLog.Folder, log.Status);
+        Check(first != second && !log.RestartPending && Measurements.GetInvocationList().Length == 1,
+            "one new session after drain");
+        CheckClosed(first);
+        log.RecordScan(TimeSpan.FromMilliseconds(8));
+        Measurements(new("NewSession", TimeSpan.Zero, 0, false, false));
+        Pump(20);
+        Check(log.IsRecording && Path.GetFileName(second) == log.Status, "old worker cannot reset new status");
+        StopTwice(log);
+        CheckClosed(second);
+        string[] rows = File.ReadAllLines(first);
+        string[] next = File.ReadAllLines(second);
+        Check(rows.Length == 3 && rows[1].Split(',')[12] == "2.000" && rows[2].Split(',')[12] == "6.000" &&
+            rows[2].Split(',')[1] == "MonsterHunterRise", "full tick and final partial tick each appear once");
+        Check(rows[1].Split(',')[4] == "1000.0" && rows[2].Split(',')[4] == "300.0",
+            "final interval ends at Stop, excluding the five-second drain");
+        Check(rows[1].Split(',')[17..19].SequenceEqual(new[] { "2", "1" }) &&
+            rows[2].Split(',')[17..19].SequenceEqual(new[] { "1", "3" }),
+            "monster and party counts reflect the tick and Stop, not later changes");
+        Check(next[1].Split(',')[17..19].SequenceEqual(new[] { "-1", "-1" }), "unavailable game counts");
+        Check(next.Length == 2 && next[1].Split(',')[1] == "MonsterHunterWorld" && next[1].Split(',')[12] == "8.000",
+            "new recording only receives new scans");
+        string[] oldMethods = File.ReadAllLines(Path.ChangeExtension(first, "scans.csv"));
+        string[] newMethods = File.ReadAllLines(Path.ChangeExtension(second, "scans.csv"));
+        Check(oldMethods.Length == 2 && oldMethods[1].Contains(",DuringWrite,1,") &&
+            newMethods.Length == 2 && newMethods[1].Contains(",NewSession,1,"), "no late or cross-session methods");
+    }
+
+    private static void CheckWriteFailure(bool failOnOpen, bool queueRestart = false)
+    {
+        var clock = new RecordingClock();
+        var errors = new ConcurrentQueue<string>();
+        using var gate = new WriteGate();
+        bool fail = true;
+        TextWriter Open(string path)
+        {
+            if (fail && failOnOpen && path.EndsWith(".scans.csv", StringComparison.Ordinal))
+                throw new IOException("second open");
+            return new TestWriter(path, () =>
+            {
+                if (fail && !failOnOpen)
+                {
+                    if (queueRestart)
+                        gate.Block();
+                    throw new IOException("mid-write");
+                }
+            });
+        }
+
+        var log = new PerformanceLog(clock, Open, errors.Enqueue);
+        string first = StartRecording(log);
+        var sources = Sources(log);
+        if (!failOnOpen)
+            clock.Tick();
+        if (queueRestart)
+        {
+            try
+            {
+                Until(() => gate.Entered, "blocked write before failure");
+                _ = log.Stop();
+                log.Toggle();
+                Check(log.RestartPending, "restart queued before failure");
+                fail = false;
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+        Until(() => !errors.IsEmpty, "observe writer failure");
+        Check(log.HasError && !log.RestartPending && log.Status.Contains(Path.GetFileName(first)),
+            "failed recording stays visible until explicit retry");
+        string reason = failOnOpen ? "second open" : "mid-write";
+        Check(!clock.Running && !log.IsRecording && log.Completion.IsFaulted &&
+            errors.Count == 1 && errors.Single().Contains(reason) && log.Status == errors.Single(), $"one error for {reason}");
+        CheckDetached(sources);
+        if (failOnOpen)
+        {
+            using var partial = File.Open(first, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+        else
+            CheckClosed(first);
+
+        fail = false;
+        CheckRecovery(log, errors);
+    }
+
+    private static void CheckRecovery(PerformanceLog log, ConcurrentQueue<string> errors)
+    {
+        string path = StartRecording(log);
+        log.RecordScan(TimeSpan.FromMilliseconds(11));
+        StopTwice(log);
+        CheckClosed(path);
+        Check(errors.Count == 1 && File.ReadAllLines(path)[1].Split(',')[12] == "11.000",
+            "retry succeeds without repeating the error");
+    }
+
+    private static void CheckExitTimeout()
+    {
+        var clock = new RecordingClock();
+        using var gate = new WriteGate();
+        var errors = new ConcurrentQueue<string>();
+        var log = new PerformanceLog(clock, path => new TestWriter(path, gate.Block), errors.Enqueue);
+        string first = StartRecording(log);
+        var sources = Sources(log);
+        try
+        {
+            clock.Tick();
+            Until(() => gate.Entered, "blocked exit write");
+            _ = log.Stop();
+            log.Toggle();
+            log.StopForExit(TimeSpan.Zero);
+            Until(() => !errors.IsEmpty, "timeout report");
+            Check(!log.Completion.IsCompleted && !log.RestartPending && errors.Count == 1 &&
+                errors.Single().Contains("incomplete") && errors.Single().Contains("Timed out"), "exit timeout cancels restart and reports incomplete output");
+            CheckDetached(sources);
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        log.Completion.WaitAsync(Watchdog).GetAwaiter().GetResult();
+        CheckClosed(first);
+        Pump(20);
+        Check(log.HasError && !log.IsRecording && log.Status == errors.Single(), "late completion preserves timeout warning");
+        CheckRecovery(log, errors);
+    }
+
+    private static void CheckRecordingAtShutdown()
+    {
+        Application app = Application.Current;
+        var log = PerformanceLog.Current;
+        string path = StartRecording(log);
+        var sources = Sources(log);
+        log.RecordScan(TimeSpan.FromMilliseconds(17));
+        Measurements(new("FinalScan", TimeSpan.Zero, 0, false, false));
+        bool finishedOnExit = false;
+        app.Exit += (_, _) =>
+        {
+            log.StopForExit();
+            finishedOnExit = log.Completion.IsCompletedSuccessfully && !log.HasError && !log.IsRecording;
+        };
+        app.Dispatcher.BeginInvoke(app.Shutdown);
+        app.Run();
+        Check(finishedOnExit && app.Dispatcher.HasShutdownFinished, "active recording closed during WPF shutdown");
+        CheckDetached(sources);
+        CheckClosed(path);
+        Check(File.ReadAllLines(path).Skip(1).Count(row => row.Split(',')[12] == "17.000") == 1 &&
+            File.ReadAllLines(Path.ChangeExtension(path, "scans.csv")).Count(row => row.Contains(",FinalScan,1,")) == 1,
+            "WPF exit preserved the final summary and scanner data");
+    }
+}

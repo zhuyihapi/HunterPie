@@ -22,11 +22,14 @@ internal sealed class PerformanceCounters
 
     private readonly Dictionary<string, Totals> _methods = new();
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
-    private int _gen0 = GC.CollectionCount(0);
-    private int _gen1 = GC.CollectionCount(1);
-    private int _gen2 = GC.CollectionCount(2);
-    private long _writes = ConfigManager.WriteCount;
-    private long _queuedAt;
+    private readonly record struct Counts(int Gen0, int Gen1, int Gen2, long Writes)
+    {
+        public static Counts Read() => new(GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), ConfigManager.WriteCount);
+    }
+
+    private Counts _previous = Counts.Read();
+    private Counts? _stopped;
+    private DispatcherOperation? _probe;
     private double _dispatchMs = -1;
     private TimeSpan? _previousFrame;
     private int _frames;
@@ -35,10 +38,22 @@ internal sealed class PerformanceCounters
     public const string Columns = "gc0,gc1,gc2,config_writes,dispatcher_ms,overlay_intervals,overlay_avg_ms,overlay_max_ms";
     public const string MethodColumns = "utc,game,method,calls,async_returns,failures,total_ms,avg_ms,max_ms,sync_alloc_bytes";
 
+    public void Stop()
+    {
+        lock (_methods)
+        {
+            _stopped ??= Counts.Read();
+            _probe?.Abort();
+        }
+    }
+
     public void RecordMethod(ScanMeasurement sample)
     {
         lock (_methods)
         {
+            // An asynchronous scan may have captured the delegate before Stop.
+            if (_stopped != null)
+                return;
             if (!_methods.TryGetValue(sample.Name, out var totals))
                 _methods.Add(sample.Name, totals = new());
 
@@ -61,6 +76,8 @@ internal sealed class PerformanceCounters
 
         lock (_methods)
         {
+            if (_stopped != null)
+                return;
             if (_previousFrame is { } previous && time > previous)
             {
                 double ms = (time - previous).TotalMilliseconds;
@@ -74,22 +91,20 @@ internal sealed class PerformanceCounters
 
     public string Take(string timestamp, string game, TextWriter details)
     {
-        // Never accumulate dispatcher work while the UI is blocked.
-        if (Interlocked.CompareExchange(ref _queuedAt, Stopwatch.GetTimestamp(), 0) == 0)
-        {
-            _dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
-            {
-                Interlocked.Exchange(ref _dispatchMs, Stopwatch.GetElapsedTime(Interlocked.Read(ref _queuedAt)).TotalMilliseconds);
-                Interlocked.Exchange(ref _queuedAt, 0);
-            }));
-        }
-
-        int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
-        long writes = ConfigManager.WriteCount;
         double dispatch = Interlocked.Exchange(ref _dispatchMs, -1);
         string counters;
         lock (_methods)
         {
+            // Never accumulate dispatcher work or post another probe during exit.
+            if (_stopped == null && _probe is not { Status: DispatcherOperationStatus.Pending })
+            {
+                long queuedAt = Stopwatch.GetTimestamp();
+                _probe = _dispatcher.InvokeAsync(() =>
+                {
+                    Interlocked.Exchange(ref _dispatchMs, Stopwatch.GetElapsedTime(queuedAt).TotalMilliseconds);
+                }, DispatcherPriority.Input);
+            }
+
             // The caller buffers these rows in memory. No file I/O under this lock.
             foreach (var (name, m) in _methods)
             {
@@ -100,11 +115,12 @@ internal sealed class PerformanceCounters
                 m.Total = m.Max = m.Bytes = 0;
             }
 
-            counters = FormattableString.Invariant($"{g0 - _gen0},{g1 - _gen1},{g2 - _gen2},{writes - _writes},{dispatch:F2},{_frames},{_frameMs / Math.Max(1, _frames):F2},{_frameMax:F2}");
+            Counts end = _stopped ?? Counts.Read();
+            counters = FormattableString.Invariant($"{end.Gen0 - _previous.Gen0},{end.Gen1 - _previous.Gen1},{end.Gen2 - _previous.Gen2},{end.Writes - _previous.Writes},{dispatch:F2},{_frames},{_frameMs / Math.Max(1, _frames):F2},{_frameMax:F2}");
+            _previous = end;
             _frameMax = _frameMs = 0;
             _frames = 0;
         }
-        (_gen0, _gen1, _gen2, _writes) = (g0, g1, g2, writes);
         return counters;
     }
 }

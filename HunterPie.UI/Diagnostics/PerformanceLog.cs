@@ -3,11 +3,13 @@ using HunterPie.Core.Client;
 using HunterPie.Core.Domain;
 using HunterPie.Core.Domain.Enums;
 using HunterPie.Core.Game.Entity.Game;
+using HunterPie.Core.Observability.Logging;
 using System;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -18,96 +20,247 @@ namespace HunterPie.UI.Diagnostics;
 /// <summary>Opt-in, process-local diagnostics. No render loop or network activity.</summary>
 public sealed class PerformanceLog : Bindable
 {
+    private const string Idle = "Performance log";
+    private static int _sequence;
+    private readonly Dispatcher _dispatcher = Application.Current.Dispatcher;
+    private readonly TimeProvider _clock;
+    private readonly Func<string, TextWriter> _open;
+    private readonly Action<string> _report;
+    private Task _reporting = Task.CompletedTask;
+    private volatile Session? _session;
+    private volatile GameInfo _game = new("None", null);
+
     public static PerformanceLog Current { get; } = new();
     public static string Folder => ClientInfo.GetPathFor("PerformanceLogs");
-    public string Status { get; private set => SetValue(ref field, value); } = "Performance log";
+    public string Status { get; private set => SetValue(ref field, value); } = Idle;
     public bool IsRecording { get; private set => SetValue(ref field, value); }
-    private sealed record GameInfo(string Name, IGame? Instance);
-    private volatile GameInfo _game = new("None", null);
+    public bool RestartPending { get; private set => SetValue(ref field, value); }
+    public bool HasError { get; private set => SetValue(ref field, value); }
+
+    // The task belongs to one recording and includes closing all three files. UI
+    // notifications are deliberately outside it so OnExit can wait without pumping.
+    public Task Completion { get; private set; } = Task.CompletedTask;
+
+    internal PerformanceLog(TimeProvider? clock = null, Func<string, TextWriter>? open = null, Action<string>? report = null)
+    {
+        _clock = clock ?? TimeProvider.System;
+        _open = open ?? (path => new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read)));
+        _report = report ?? LoggerFactory.Create().Error;
+    }
+
+    private readonly record struct GameSnapshot(string Name, int Monsters, int PartySize);
+
+    private sealed record GameInfo(string Name, IGame? Instance)
+    {
+        public GameSnapshot Capture()
+        {
+            try
+            {
+                return new(Name, Instance?.Monsters.Count ?? -1, Instance?.Player.Party.Size ?? -1);
+            }
+            catch (ObjectDisposedException)
+            {
+                return new(Name, -1, -1);
+            }
+        }
+    }
+
     public void SetGame(GameProcessType? game, IGame? instance = null) =>
         _game = new(game?.ToString() ?? "None", instance);
 
     public void RecordFrame(TimeSpan time) => _session?.Counters.RecordFrame(time);
 
-    private volatile Session? _session;
-    private PerformanceLog() { }
-
     public void RecordScan(TimeSpan elapsed) => _session?.Scan(elapsed.TotalMilliseconds);
     public void RecordSettings(TimeSpan elapsed, bool cached) => _session?.Settings(elapsed.TotalMilliseconds, cached);
 
-    // Start and stop on the main dispatcher. The worker owns the stream and flushes on stop.
+    // Only the dispatcher changes ownership. While draining, keep the session
+    // until its worker closes the files, and allow a queued restart to be cancelled.
     public void Toggle()
     {
-        if (IsRecording)
-            Stop();
-        else
+        _dispatcher.VerifyAccess();
+        if (IsRecording || RestartPending)
+            _ = Stop();
+        else if (_session is null)
             Start();
+        else
+        {
+            RestartPending = true;
+            Status = "Waiting for the previous recording to finish. Click to cancel restart.";
+        }
     }
 
-    private async void Start()
+    private void Start()
     {
-        string name = $"HunterPie-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{Environment.ProcessId}.csv";
-        var session = new Session();
-        _session = session;
-        IsRecording = true;
-        Status = name;
+        HasError = false;
+        string name = $"HunterPie-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{Environment.ProcessId}-{Interlocked.Increment(ref _sequence)}.csv";
+        Session session;
         try
         {
-            await Task.Run(() => session.WriteAsync(Path.Combine(Folder, name)));
+            session = new Session(this, name);
+            _session = session;
+            session.Attach();
+            Completion = Task.Run(session.WriteAsync);
         }
         catch (Exception ex)
         {
-            if (_session == session)
-            {
-                Status = ex.Message;
-                System.Windows.MessageBox.Show(ex.Message, "Performance log");
-            }
+            _session?.Detach();
+            _session = null;
+            Completion = Task.FromException(ex);
+            _ = Completion.Exception;
+            ReportFailure(name, ex.Message);
+            return;
         }
-        finally
+
+        _ = Completion.ContinueWith(task =>
         {
-            session.Dispose();
-            if (_session == session)
-            {
-                _session = null;
-                IsRecording = false;
-            }
-        }
+            // Observe faults even when shutdown discards the dispatcher callback.
+            Exception? error = task.Exception?.GetBaseException();
+            if (!_dispatcher.HasShutdownStarted)
+                _dispatcher.BeginInvoke(() => Finish(session, error));
+        }, TaskScheduler.Default);
+        Status = name;
+        IsRecording = true;
     }
 
-    public void Stop()
+    public Task Stop()
     {
-        _session?.Cancel();
+        _dispatcher.VerifyAccess();
+        RestartPending = false;
+        if (_session is { } session)
+        {
+            session.Detach();
+            IsRecording = false;
+            if (!HasError)
+                Status = $"Finishing {session.Name}";
+        }
+        return Completion;
+    }
+
+    // Only for WPF shutdown. WaitAny also returns for a faulted writer, so the
+    // same Finish path can report it before the application logger is unloaded.
+    internal void StopForExit(TimeSpan? timeout = null)
+    {
+        Task writer = Stop();
+        if (_session is { } session)
+        {
+            if (Task.WaitAny([writer], timeout ?? TimeSpan.FromSeconds(3)) < 0)
+                ReportFailure(session.Name, "Timed out waiting for the recorder to close.");
+            else
+                Finish(session, writer.Exception?.GetBaseException());
+        }
+
+        // The ordinary log may be on the same stalled drive.
+        if (!_reporting.IsCompleted)
+            _ = Task.WaitAny([_reporting], TimeSpan.FromMilliseconds(100));
+    }
+
+    private void Finish(Session session, Exception? error)
+    {
+        if (_session != session)
+            return;
+
+        session.Detach();
         _session = null;
         IsRecording = false;
-        Status = "Performance log";
+        if (error != null)
+        {
+            RestartPending = false;
+            ReportFailure(session.Name, error.Message);
+            return;
+        }
+        if (!HasError)
+            Status = Idle;
+
+        if (RestartPending)
+        {
+            RestartPending = false;
+            Start();
+        }
     }
 
-    private sealed class Session : IDisposable
+    private void ReportFailure(string name, string reason)
     {
-        private readonly CancellationTokenSource _stop = new();
+        if (HasError)
+            return;
+
+        HasError = true;
+        string message = $"Debug recording {name} may be incomplete. {reason}";
+        Status = message;
+        _reporting = Task.Run(() =>
+        {
+            try
+            {
+                _report(message);
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError($"{message} ({ex.Message})");
+            }
+        });
+    }
+
+    private sealed class Session(PerformanceLog owner, string name)
+    {
+        public string Name { get; } = name;
         private readonly DispatcherTimer _heartbeat = new(DispatcherPriority.Background);
+        private AllocationSampler? _sampler;
         private readonly object _gate = new();
         private readonly int _tier = RenderCapability.Tier >> 16;
         private readonly string _mode = RenderOptions.ProcessRenderMode.ToString();
+        private readonly Sample _start = Sample.Read(owner._clock);
         private long _lastBeat = Stopwatch.GetTimestamp();
+        private (GameSnapshot Game, Sample End)? _stopped;
         private double _lag, _scanTotal, _scanMax, _settingsMax;
         private int _scans, _hits, _misses;
 
         public PerformanceCounters Counters { get; } = new();
+        private readonly PeriodicTimer _timer = new(TimeSpan.FromSeconds(1), owner._clock);
 
-        public Session()
+        // Freeze cumulative metrics at the actual boundary. A slow previous
+        // write must not extend a recording through the wait for disk.
+        private readonly record struct Sample(long Timestamp, DateTime Utc, TimeSpan Cpu, long Allocated, TimeSpan Paused)
         {
+            public static Sample Read(TimeProvider clock) => new(clock.GetTimestamp(), clock.GetUtcNow().UtcDateTime,
+                Environment.CpuUsage.TotalTime, GC.GetTotalAllocatedBytes(), GC.GetTotalPauseDuration());
+        }
+
+        public void Attach()
+        {
+            _sampler = new AllocationSampler();
             Scannable.Measured += Counters.RecordMethod;
             _heartbeat.Interval = TimeSpan.FromMilliseconds(100);
-            _heartbeat.Tick += (_, _) =>
-            {
-                lock (_gate)
-                {
-                    _lag = Math.Max(_lag, Delay());
-                    _lastBeat = Stopwatch.GetTimestamp();
-                }
-            };
+            _heartbeat.Tick += Beat;
             _heartbeat.Start();
+        }
+
+        public void Detach()
+        {
+            if (_stopped != null)
+                return;
+
+            _heartbeat.Stop();
+            _heartbeat.Tick -= Beat;
+            Scannable.Measured -= Counters.RecordMethod;
+            Counters.Stop();
+            _sampler?.Dispose();
+            lock (_gate)
+            {
+                _stopped = (owner._game.Capture(), Sample.Read(owner._clock));
+                _lag = Math.Max(_lag, Delay());
+            }
+
+            // Wake a waiting writer, or make its next wait return false if it
+            // is already writing. Only the worker drains the final interval.
+            _timer.Dispose();
+        }
+
+        private void Beat(object? sender, EventArgs e)
+        {
+            lock (_gate)
+            {
+                _lag = Math.Max(_lag, Delay());
+                _lastBeat = Stopwatch.GetTimestamp();
+            }
         }
 
         private double Delay() => Stopwatch.GetElapsedTime(_lastBeat).TotalMilliseconds - 100;
@@ -116,6 +269,8 @@ public sealed class PerformanceLog : Bindable
         {
             lock (_gate)
             {
+                if (_stopped != null)
+                    return;
                 _scans++;
                 _scanTotal += ms;
                 _scanMax = Math.Max(_scanMax, ms);
@@ -126,6 +281,8 @@ public sealed class PerformanceLog : Bindable
         {
             lock (_gate)
             {
+                if (_stopped != null)
+                    return;
                 if (cached)
                     _hits++;
                 else
@@ -134,81 +291,65 @@ public sealed class PerformanceLog : Bindable
             }
         }
 
-        private string TakeCounters()
+        private (string Summary, GameSnapshot Game, Sample End, bool Final) TakeCounters()
         {
             lock (_gate)
             {
-                string result = FormattableString.Invariant($"{Math.Max(_lag, Delay()):F2},{_scans},{_scanTotal / Math.Max(1, _scans):F3},{_scanMax:F3},{_hits},{_misses},{_settingsMax:F3}");
+                (GameSnapshot game, Sample end) = _stopped ?? (owner._game.Capture(), Sample.Read(owner._clock));
+                double lag = _stopped == null ? Math.Max(_lag, Delay()) : _lag;
+                string result = FormattableString.Invariant($"{lag:F2},{_scans},{_scanTotal / Math.Max(1, _scans):F3},{_scanMax:F3},{_hits},{_misses},{_settingsMax:F3}");
                 _scans = _hits = _misses = 0;
                 _lag = _scanTotal = _scanMax = _settingsMax = 0;
-                return result;
+                return (result, game, end, _stopped != null);
             }
         }
 
-        public async Task WriteAsync(string path)
+        public async Task WriteAsync()
         {
+            string path = Path.Combine(Folder, Name);
             Directory.CreateDirectory(Folder);
             using var process = Process.GetCurrentProcess();
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-            using var writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read));
-            using var details = new StreamWriter(new FileStream(Path.ChangeExtension(path, "scans.csv"), FileMode.CreateNew, FileAccess.Write, FileShare.Read));
-            using var allocations = new StreamWriter(new FileStream(Path.ChangeExtension(path, "allocations.csv"), FileMode.CreateNew, FileAccess.Write, FileShare.Read));
-            using var sampler = new AllocationSampler();
+            using var writer = owner._open(path);
+            using var details = owner._open(Path.ChangeExtension(path, "scans.csv"));
+            using var allocations = owner._open(Path.ChangeExtension(path, "allocations.csv"));
             allocations.WriteLine("utc,game,type,samples");
-            using var buffer = new StringWriter();
+            using var methods = new StringWriter();
+            using var samples = new StringWriter();
             details.WriteLine(PerformanceCounters.MethodColumns);
-            writer.AutoFlush = true;
             writer.WriteLine("utc,game,render_mode,wpf_tier,interval_ms,cpu_pct,working_set_mib,private_mib,allocated_mib,gc_pause_ms,ui_delay_max_ms,scan_count,scan_avg_ms,scan_max_ms,settings_hits,settings_misses,settings_max_ms,monster_count,party_size," + PerformanceCounters.Columns);
-            long start = Stopwatch.GetTimestamp();
-            TimeSpan cpu = process.TotalProcessorTime;
-            long allocated = GC.GetTotalAllocatedBytes();
-            TimeSpan paused = GC.GetTotalPauseDuration();
-
+            writer.Flush();
+            Sample start = _start;
             while (true)
             {
-                try
-                {
-                    await timer.WaitForNextTickAsync(_stop.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+                _ = await _timer.WaitForNextTickAsync().ConfigureAwait(false);
+                // Dispose can resume the timer awaiter inline on the caller.
+                // In particular, never let Stop run disk I/O on the dispatcher.
+                if (owner._dispatcher.CheckAccess())
+                    await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
 
                 process.Refresh();
-                long now = Stopwatch.GetTimestamp();
-                double ms = Stopwatch.GetElapsedTime(start, now).TotalMilliseconds;
-                TimeSpan nextCpu = process.TotalProcessorTime;
-                long nextAllocated = GC.GetTotalAllocatedBytes();
-                TimeSpan nextPaused = GC.GetTotalPauseDuration();
-                double percent = 100 * (nextCpu - cpu).TotalMilliseconds / Math.Max(1, ms) / Environment.ProcessorCount;
+                var (summary, game, end, final) = TakeCounters();
+                double ms = owner._clock.GetElapsedTime(start.Timestamp, end.Timestamp).TotalMilliseconds;
+                double percent = 100 * (end.Cpu - start.Cpu).TotalMilliseconds / Math.Max(1, ms) / Environment.ProcessorCount;
                 const double mib = 1024 * 1024;
-                string timestamp = DateTime.UtcNow.ToString("O");
-                var game = Current._game;
-                string extra = Counters.Take(timestamp, game.Name, buffer);
-                details.Write(buffer.GetStringBuilder());
+                string timestamp = end.Utc.ToString("O");
+                // Snapshot every stream before doing I/O. Measurements arriving
+                // during a slow write belong to the next (possibly final) row.
+                string extra = Counters.Take(timestamp, game.Name, methods);
+                _sampler!.Take(timestamp, game.Name, samples);
+                string row = FormattableString.Invariant($"{timestamp},{game.Name},{_mode},{_tier},{ms:F1},{percent:F2},{process.WorkingSet64 / mib:F2},{process.PrivateMemorySize64 / mib:F2},{(end.Allocated - start.Allocated) / mib:F2},{(end.Paused - start.Paused).TotalMilliseconds:F2},{summary},{game.Monsters},{game.PartySize},{extra}");
+                details.Write(methods.GetStringBuilder());
                 details.Flush();
-                buffer.GetStringBuilder().Clear();
-                sampler.Take(timestamp, game.Name, buffer);
-                allocations.Write(buffer.GetStringBuilder());
+                methods.GetStringBuilder().Clear();
+                allocations.Write(samples.GetStringBuilder());
                 allocations.Flush();
-                buffer.GetStringBuilder().Clear();
-                writer.WriteLine(FormattableString.Invariant($"{timestamp},{game.Name},{_mode},{_tier},{ms:F1},{percent:F2},{process.WorkingSet64 / mib:F2},{process.PrivateMemorySize64 / mib:F2},{(nextAllocated - allocated) / mib:F2},{(nextPaused - paused).TotalMilliseconds:F2},{TakeCounters()},{game.Instance?.Monsters.Count ?? -1},{game.Instance?.Player.Party.Size ?? -1},{extra}"));
-                if (_stop.IsCancellationRequested)
+                samples.GetStringBuilder().Clear();
+                writer.WriteLine(row);
+                writer.Flush();
+                if (final)
                     return;
-                (start, cpu, allocated, paused) = (now, nextCpu, nextAllocated, nextPaused);
+                start = end;
             }
-        }
-
-        public void Cancel()
-        {
-            Scannable.Measured -= Counters.RecordMethod;
-            _heartbeat.Stop();
-            _stop.Cancel();
-        }
-
-        public void Dispose()
-        {
-            Scannable.Measured -= Counters.RecordMethod;
-            _heartbeat.Stop();
-            _stop.Dispose();
         }
     }
 }

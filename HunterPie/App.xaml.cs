@@ -29,6 +29,7 @@ namespace HunterPie;
 public partial class App : Application
 {
     private readonly ILogger _logger = LoggerFactory.Create();
+    private static bool _restartRequested;
 
     private static MainView Window => DependencyContainer.Get<MainView>();
     private static MainApplication MainApplication => DependencyContainer.Get<MainApplication>();
@@ -64,9 +65,14 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        HunterPie.UI.Diagnostics.PerformanceLog.Current.Stop();
+        HunterPie.UI.Diagnostics.PerformanceLog.Current.StopForExit();
         InitializerManager.Unload();
         MainApplication.Dispose();
+
+        // The new instance terminates an existing client at startup. Only
+        // launch it after this instance has drained its recording.
+        if (_restartRequested)
+            Process.Start(ClientInfo.ClientFileName);
     }
 
     private void CheckIfHunterPiePathIsSafe()
@@ -177,8 +183,7 @@ public partial class App : Application
         await Window.Dispatcher.InvokeAsync(Window.Hide);
 
         ConfigManager.SaveAll();
-        Process.Start(ClientInfo.ClientFileName);
-
+        _restartRequested = true;
         Current.Shutdown();
     }
 }
