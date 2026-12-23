@@ -14,6 +14,7 @@ internal static partial class Program
         var folder = Directory.CreateTempSubdirectory("hp-recording-");
         try
         {
+            CheckScanCsv(folder.CreateSubdirectory("scan-format").FullName);
             CheckIncidents(folder.CreateSubdirectory("incidents").FullName);
             CheckWildsWidgetVisibility();
             CheckWildsRecording(folder.CreateSubdirectory("wilds").FullName);

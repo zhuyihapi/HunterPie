@@ -50,6 +50,24 @@ All files share the session filename stem. Times are UTC. Each summary or method
 | `*.allocations-001.csv`, `-002`, … | Profiling only. The `event` column records `start`, any `renew`, then `expired`, `disable` or `stop`, even for empty captures. Each `sample` row counts runtime allocation ticks by type across the process, including asynchronous work. The timestamp is the drain time. These counts estimate activity and do not measure bytes or exact object counts. |
 | `*.events.csv` | [Wilds monster discovery and health bar trace](Docs/WildsTrace.md). First observations, changes and repeated discovery counts. Created only when an event occurs during Debug. |
 
+#### Reading scanner CSV versions
+
+Read each local `*.scans*.csv` segment independently with a CSV parser. The second column identifies the format. Both versions keep the same column order and timing precision.
+
+- **v1** begins with `utc,game,method,`. Each record contains a UTC timestamp and game. Existing files need no conversion.
+- **v2** begins with `utc,game_v2,method,`. The first record of every counter drain and every segment contains both values, even when timestamps repeat. A record starting with `,,` uses the last complete pair in that segment. A new pair replaces both values. Game changes always have a complete pair.
+- Reset the pair for each file. Reject a leading continuation, a continuation in v1, or a record with just one field missing. Expand before sorting or filtering. Leave other empty fields alone, especially unmeasured allocation bytes.
+- **Incident exports** always use the v1 header and repeat both values on every row. Exported `scans.csv` needs no expansion.
+
+For example, these two methods belong to the same interval. The next drain starts a new pair.
+
+```csv
+utc,game_v2,method,calls,async_returns,failures,total_ms,avg_ms,max_ms,sync_alloc_bytes,sync_alloc_calls
+2026-12-23T07:00:01.0000000Z,MonsterHunterWilds,ScanHealth,18,18,0,0.432,0.024,0.031,,0
+,,ScanParts,18,18,0,0.360,0.020,0.028,,0
+2026-12-23T07:00:02.0000000Z,MonsterHunterWilds,ScanHealth,19,19,0,0.456,0.024,0.031,,0
+```
+
 #### Marking and sharing an incident
 
 1. While Debug is recording, select **Mark incident** in Settings. This flushes available data and requests the previous 10 minutes and next 30 seconds of the current session. Only one marker can be pending. Additional clicks do nothing until export finishes. **Stop** ends collection immediately and saves the available portion. Wait for the saved message before exiting.
