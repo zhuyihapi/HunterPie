@@ -26,6 +26,7 @@ public sealed class PerformanceLog : Bindable
     private readonly TimeProvider _clock;
     private readonly Func<string, TextWriter> _open;
     private readonly Action<string> _report;
+    private readonly object _reportGate = new();
     private Task _reporting = Task.CompletedTask;
     private volatile Session? _session;
     private volatile GameInfo _game = new("None", null);
@@ -51,21 +52,23 @@ public sealed class PerformanceLog : Bindable
         if (enable)
         {
             ProfileError = "";
-            session.Capture.StartOrRenew();
+            if (!session.Capture.StartOrRenew())
+                ProfileError = "Allocation writers are busy. Try again after earlier files finish saving.";
         }
         else
             session.Capture.End("disable");
         session.UpdateDisplay();
     }
 
-    private void ProfileFailure(string name, string reason)
+    private void ProfileFailure(string name, string message)
     {
+        QueueReport(message);
         if (!_dispatcher.HasShutdownStarted)
             _dispatcher.BeginInvoke(() =>
             {
                 if (_session?.Name == name || _session == null)
                 {
-                    ProfileError = $"Allocation capture failed. {reason}";
+                    ProfileError = message;
                     _session?.UpdateDisplay();
                 }
             });
@@ -123,10 +126,11 @@ public sealed class PerformanceLog : Bindable
         }
     }
 
-    private void Start()
+    private void Start(bool restart = false)
     {
         HasError = false;
-        ProfileError = "";
+        if (!restart)
+            ProfileError = "";
         Elapsed = "00:00:00";
         string name = $"HunterPie-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{Environment.ProcessId}-{Interlocked.Increment(ref _sequence)}.csv";
         Session session;
@@ -186,8 +190,11 @@ public sealed class PerformanceLog : Bindable
         }
 
         // The ordinary log may be on the same stalled drive.
-        if (!_reporting.IsCompleted)
-            _ = Task.WaitAny([_reporting], TimeSpan.FromMilliseconds(100));
+        Task reporting;
+        lock (_reportGate)
+            reporting = _reporting;
+        if (!reporting.IsCompleted)
+            _ = Task.WaitAny([reporting], TimeSpan.FromMilliseconds(100));
     }
 
     private void Finish(Session session, Exception? error)
@@ -196,6 +203,9 @@ public sealed class PerformanceLog : Bindable
             return;
 
         session.Detach();
+        // Exit may discard the queued display update. Completion includes all allocation writers.
+        if (session.Capture.LastError is { } warning)
+            ProfileError = warning;
         _session = null;
         IsRecording = false;
         if (error != null)
@@ -210,7 +220,7 @@ public sealed class PerformanceLog : Bindable
         if (RestartPending)
         {
             RestartPending = false;
-            Start();
+            Start(restart: true);
         }
     }
 
@@ -222,7 +232,12 @@ public sealed class PerformanceLog : Bindable
         HasError = true;
         string message = $"Debug recording {name} may be incomplete. {reason}";
         Status = message;
-        _reporting = Task.Run(() =>
+        QueueReport(message);
+    }
+
+    private void QueueReport(string message)
+    {
+        Task next = Task.Run(() =>
         {
             try
             {
@@ -233,6 +248,8 @@ public sealed class PerformanceLog : Bindable
                 Trace.TraceError($"{message} ({ex.Message})");
             }
         });
+        lock (_reportGate)
+            _reporting = _reporting.IsCompleted ? next : Task.WhenAll(_reporting, next);
     }
 
     private sealed class Session(PerformanceLog owner, string name)

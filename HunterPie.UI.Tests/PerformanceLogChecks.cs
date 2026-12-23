@@ -277,6 +277,65 @@ internal static partial class Program
             summary[1].Split(',')[17] == "1" && summary[2].Split(',')[17] == "2", "continuous summary intervals");
     }
 
+    private static void CheckBlockedAllocationWriters()
+    {
+        var clock = new RecordingClock();
+        using var gate = new WriteGate();
+        int opened = 0;
+        bool summaryWritten = false;
+        var log = new PerformanceLog(clock, file =>
+        {
+            if (!file.Contains(".allocations-"))
+                return new TestWriter(file, () => Volatile.Write(ref summaryWritten, true));
+
+            Interlocked.Increment(ref opened);
+            gate.Block();
+            return File.CreateText(file);
+        });
+        string path = StartRecording(log);
+        try
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                log.Profile(true);
+                if (i < AllocationCapture.MaxWriters)
+                {
+                    var listener = Sources(log).Listener;
+                    log.Profile(false);
+                    Check(!Listening(listener), "ended capture releases listener before file drain");
+                }
+                else
+                    Check(!log.IsProfiling && Sources(log).Listener == null && log.ProfileError.Contains("busy"),
+                        "busy capture rejected without a listener");
+            }
+            clock.Tick();
+            Until(() => Volatile.Read(ref summaryWritten) && Volatile.Read(ref opened) == AllocationCapture.MaxWriters,
+                "ordinary output while allocation opens are blocked");
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        Until(() =>
+        {
+            log.Profile(true);
+            return log.IsProfiling;
+        }, "profile after blocked writers drain");
+        var sources = Sources(log);
+        Check(log.ProfileError == "", "recovered capture clears busy warning");
+        StopTwice(log);
+        CheckDetached(sources);
+        CheckClosed(path);
+        Check(opened == AllocationCapture.MaxWriters + 1, "bounded allocation writer count");
+        for (int i = 1; i <= opened; i++)
+        {
+            string[] rows = File.ReadAllLines(Path.ChangeExtension(path, $"allocations-{i:D3}.csv"));
+            Check(rows[1].Contains(",start,") && rows[^1].Contains(i == opened ? ",stop," : ",disable,"),
+                "accepted windows preserve file boundaries");
+        }
+    }
+
     private static void CheckProfileFailure()
     {
         var clock = new RecordingClock();
@@ -498,23 +557,57 @@ internal static partial class Program
         CheckRecovery(log, errors);
     }
 
+    private sealed class FailingStopWriter(string path) : StreamWriter(path)
+    {
+        public override void Write(string value)
+        {
+            if (value.Contains(",stop,"))
+                throw new IOException("final allocation write");
+            base.Write(value);
+        }
+    }
+
+    private static void CheckProfileFailureOnRestart()
+    {
+        var errors = new ConcurrentQueue<string>();
+        var log = new PerformanceLog(new RecordingClock(), file => file.Contains(".allocations-")
+            ? new FailingStopWriter(file) : File.CreateText(file), errors.Enqueue);
+        string path = StartRecording(log);
+        log.Profile(true);
+        _ = log.Stop();
+        log.Toggle();
+        Until(() => log.IsRecording && !errors.IsEmpty, "restart after failed final allocation write");
+        Check(log.ProfileError == errors.Single() && log.ProfileError.Contains("final allocation write") &&
+            Path.GetFileName(path) != log.Status && !log.HasError, "queued restart preserves allocation warning");
+        StopTwice(log);
+        Check(errors.Count == 1, "restart does not repeat the allocation report");
+    }
+
     private static void CheckRecordingAtShutdown()
     {
         Application app = Application.Current;
-        var log = PerformanceLog.Current;
+        var errors = new ConcurrentQueue<string>();
+        var log = new PerformanceLog(open: file => file.Contains(".allocations-")
+            ? new FailingStopWriter(file) : File.CreateText(file), report: errors.Enqueue);
         string path = StartRecording(log);
+        log.Profile(true);
         var sources = Sources(log);
         log.RecordScan(TimeSpan.FromMilliseconds(17));
         Measurements(new("FinalScan", TimeSpan.Zero, 0, false, false));
         bool finishedOnExit = false;
         app.Exit += (_, _) =>
         {
+            var elapsed = Stopwatch.StartNew();
             log.StopForExit();
-            finishedOnExit = log.Completion.IsCompletedSuccessfully && !log.HasError && !log.IsRecording;
+            finishedOnExit = elapsed.Elapsed < TimeSpan.FromSeconds(4) && log.Completion.IsCompletedSuccessfully &&
+                !log.HasError && !log.IsRecording && errors.Count == 1;
         };
         app.Dispatcher.BeginInvoke(app.Shutdown);
         app.Run();
         Check(finishedOnExit && app.Dispatcher.HasShutdownFinished, "active recording closed during WPF shutdown");
+        Check(errors.Single() == log.ProfileError && log.ProfileError.Contains("final allocation write") &&
+            log.ProfileError.Contains(Path.GetFileName(Path.ChangeExtension(path, "allocations-001.csv"))),
+            "one named allocation failure reported without pumping on exit");
         CheckDetached(sources);
         CheckClosed(path);
         Check(File.ReadAllLines(path).Skip(1).Count(row => row.Split(',')[12] == "17.000") == 1 &&

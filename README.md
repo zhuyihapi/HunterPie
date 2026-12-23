@@ -49,7 +49,9 @@ All files share the session filename stem. Times are UTC. Each summary or method
 | `*.scans.csv` | Calls, asynchronous returns, failures and elapsed timings remain active throughout Debug. Only calls starting during profiling read the current thread’s allocated bytes before and after the scanner returns its task. This excludes asynchronous continuations. A synchronous throw has no byte measurement. Rows count calls when they complete, possibly after expiry. `sync_alloc_calls` counts measured calls in each row. `sync_alloc_bytes` is their sum, blank when none were measured and 0 for measured zero. |
 | `*.allocations-001.csv`, `-002`, … | Profiling only. The `event` column records `start`, any `renew`, then `expired`, `disable` or `stop`, even for empty captures. Each `sample` row counts runtime allocation ticks by type across the process, including asynchronous work. The timestamp is the drain time. These counts estimate activity and do not measure bytes or exact object counts. |
 
-An allocation output failure or full buffer ends that capture and shows a warning in Settings. Its file may be incomplete. Ordinary Debug can continue and you can start another capture.
+Up to three allocation files can be active or finishing at once. If all three writers are busy, Settings asks you to retry once a file closes. Debug continues recording while you wait.
+
+An allocation output failure or full buffer ends that capture and shows a warning in Settings. HunterPie also attempts to log the affected filename once, even during shutdown. Its file may be incomplete. Ordinary Debug can continue and you can start another capture.
 
 On exit or restart, HunterPie waits up to three seconds for the summary, scanner and any allocation CSVs to close. A write failure or timeout can leave incomplete files. A failed recording cancels any queued restart. Hover over **Retry Debug** for the affected filename and error, then click to start a new recording. HunterPie also tries to record the error in `HunterPie_Log.txt`, allowing up to 100 ms extra on exit because the same drive may be unavailable.
 

@@ -232,11 +232,13 @@ internal static partial class Program
         CheckImmediateStop();
         CheckProfiling();
         CheckProfileFailure();
+        CheckBlockedAllocationWriters();
         CheckRestartDuringWrite();
         CheckWriteFailure(failOnOpen: true);
         CheckWriteFailure(failOnOpen: false);
         CheckWriteFailure(failOnOpen: false, queueRestart: true);
         CheckExitTimeout();
+        CheckProfileFailureOnRestart();
         CheckRecordingAtShutdown();
     }
 

@@ -23,7 +23,28 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
     private long _renewed;
     private int _sequence;
     private bool _closed;
-    private Channel<string>? _rows;
+    internal const int MaxWriters = 3;
+    private Window? _window;
+    private sealed class Window(string file)
+    {
+        public string File { get; } = file;
+        public Channel<string> Rows { get; } = Channel.CreateBounded<string>(8);
+        public bool Failed { get; set; }
+    }
+
+    public string? LastError { get; private set; }
+
+    // Called under _gate. A full queue and a later disk error can affect the same file.
+    private void Fail(Window window, string reason)
+    {
+        if (window.Failed)
+            return;
+        window.Failed = true;
+        if (_window == window)
+            Release();
+        LastError = $"Allocation capture failed. {Path.GetFileName(window.File)}: {reason}";
+        report(LastError);
+    }
 
     internal AllocationSampler? Listener { get { lock (_gate) return _sampler; } }
 
@@ -36,12 +57,12 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
         }
     }
 
-    public void StartOrRenew()
+    public bool StartOrRenew()
     {
         lock (_gate)
         {
             if (_closed)
-                return;
+                return false;
 
             try
             {
@@ -53,26 +74,29 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
                     _renewed = clock.GetTimestamp();
                     _expiry!.Change(Duration, Timeout.InfiniteTimeSpan);
                     Mark("renew");
-                    return;
+                    return true;
                 }
 
-                string file = Path.ChangeExtension(path, $"allocations-{++_sequence:D3}.csv");
-                var rows = Channel.CreateBounded<string>(8);
-                _rows = rows;
+                // End only closes the channel. The previous file may still be blocked in I/O.
+                _writers.RemoveAll(t => t.IsCompleted);
+                if (_writers.Count >= MaxWriters)
+                    return false;
+
+                var window = new Window(Path.ChangeExtension(path, $"allocations-{++_sequence:D3}.csv"));
+                _window = window;
                 _sampler = new AllocationSampler();
                 _sampler.Start();
                 _renewed = clock.GetTimestamp();
                 _expiry = clock.CreateTimer(Expire, null, Duration, Timeout.InfiniteTimeSpan);
                 Scannable.MeasureAllocations = true;
                 Mark("start");
-                _writers.RemoveAll(t => t.IsCompleted);
-                _writers.Add(Task.Run(() => WriteAsync(file, rows)));
+                _writers.Add(Task.Run(() => WriteAsync(window)));
             }
-            catch (Exception ex)
+            catch (Exception ex) when (_window != null)
             {
-                Release();
-                report(ex.Message);
+                Fail(_window, ex.Message);
             }
+            return true;
         }
     }
 
@@ -96,11 +120,8 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
 
     private void Enqueue(string text)
     {
-        if (!_rows!.Writer.TryWrite(text))
-        {
-            Release();
-            report("Allocation output fell behind. The capture is incomplete.");
-        }
+        if (!_window!.Rows.Writer.TryWrite(text))
+            Fail(_window, "Allocation output fell behind. The capture is incomplete.");
     }
 
     public void Collect()
@@ -127,7 +148,7 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
             _sampler.Freeze();
             Scannable.MeasureAllocations = false;
             Collect();
-            if (_rows != null)
+            if (_window != null)
                 Mark(reason);
             Release();
         }
@@ -140,8 +161,8 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
         _sampler?.Dispose();
         _sampler = null;
         Scannable.MeasureAllocations = false;
-        _rows?.Writer.TryComplete();
-        _rows = null;
+        _window?.Rows.Writer.TryComplete();
+        _window = null;
     }
 
     public Task Close()
@@ -154,14 +175,14 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
         }
     }
 
-    private async Task WriteAsync(string file, Channel<string> rows)
+    private async Task WriteAsync(Window window)
     {
         try
         {
             Directory.CreateDirectory(PerformanceLog.Folder);
-            using var writer = open(file);
+            using var writer = open(window.File);
             writer.WriteLine("utc,game,event,type,samples");
-            await foreach (string text in rows.Reader.ReadAllAsync().ConfigureAwait(false))
+            await foreach (string text in window.Rows.Reader.ReadAllAsync().ConfigureAwait(false))
             {
                 writer.Write(text);
                 writer.Flush();
@@ -170,11 +191,7 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
         catch (Exception ex)
         {
             lock (_gate)
-            {
-                if (_rows == rows)
-                    Release();
-            }
-            report($"{Path.GetFileName(file)}: {ex.Message}");
+                Fail(window, ex.Message);
         }
     }
 }
