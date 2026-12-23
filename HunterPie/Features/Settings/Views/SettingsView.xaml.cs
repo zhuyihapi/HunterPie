@@ -64,6 +64,8 @@ public partial class SettingsView : UserControl
 
     private void TogglePerformanceLog(object sender, RoutedEventArgs e) => PerformanceLog.Current.Toggle();
 
+    private void MarkIncident(object sender, RoutedEventArgs e) => PerformanceLog.Current.MarkIncident();
+
     private void ProfileAllocations(object sender, RoutedEventArgs e) => PerformanceLog.Current.Profile(true);
 
     private void DisableAllocations(object sender, RoutedEventArgs e) => PerformanceLog.Current.Profile(false);

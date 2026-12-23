@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Threading;
 
@@ -43,6 +45,22 @@ internal sealed class RecordingStore(string folder, string id, TimeProvider cloc
         string suffix = Path.GetFileNameWithoutExtension(path)[id.Length..];
         string stream = suffix.Length == 0 ? "summary" : suffix[1..];
         return new SegmentWriter(this, stream, limits.SegmentBytes);
+    }
+
+    // Only expose complete, flushed records from writers owned by this session.
+    internal sealed record Segment(string Stream, int Number, string Path, long Rows);
+    private readonly Dictionary<(string, int), Segment> _segments = new();
+
+    private void CommitRows(string stream, int number, long rows)
+    {
+        lock (_gate)
+            _segments[(stream, number)] = new(stream, number, PathFor(stream, number), rows);
+    }
+
+    public Segment[] Snapshot()
+    {
+        lock (_gate)
+            return _segments.Values.ToArray();
     }
 
     private string PathFor(string stream, int number) =>
@@ -155,7 +173,7 @@ internal sealed class RecordingStore(string folder, string id, TimeProvider cloc
         private TextWriter? _file;
         private string? _header;
         private int _number;
-        private long _bytes;
+        private long _bytes, _rows;
         private bool _hasData, _damaged;
         private DateTimeOffset _start;
         public override Encoding Encoding => Encoding.UTF8;
@@ -187,6 +205,7 @@ internal sealed class RecordingStore(string folder, string id, TimeProvider cloc
                 else
                     _file!.Write(value);
                 _bytes += size;
+                _rows++;
                 _hasData = true;
             }
             catch
@@ -203,6 +222,7 @@ internal sealed class RecordingStore(string folder, string id, TimeProvider cloc
             store.Charge(_bytes + RecordAllowance);
             _start = store.Now;
             _hasData = false;
+            _rows = 0;
             try
             {
                 _file = store.Create(store.PathFor(stream, ++_number));
@@ -218,7 +238,14 @@ internal sealed class RecordingStore(string folder, string id, TimeProvider cloc
 
         public override void Flush()
         {
-            try { _file?.Flush(); }
+            try
+            {
+                if (_file != null)
+                {
+                    _file.Flush();
+                    store.CommitRows(stream, _number, _rows);
+                }
+            }
             catch
             {
                 _damaged = true;
@@ -237,7 +264,10 @@ internal sealed class RecordingStore(string folder, string id, TimeProvider cloc
                 using (file)
                 {
                     if (!_damaged)
+                    {
                         file.Flush();
+                        store.CommitRows(stream, _number, _rows);
+                    }
                 }
                 if (!_damaged)
                     store.Closed(stream, _number, _start, _bytes);
