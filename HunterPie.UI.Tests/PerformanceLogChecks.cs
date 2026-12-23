@@ -92,28 +92,44 @@ internal static partial class Program
         (Action<ScanMeasurement>)typeof(Scannable).GetField(nameof(Scannable.Measured),
             BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
 
-    private static DispatcherTimer Heartbeat(PerformanceLog log)
+    private static (DispatcherTimer Heartbeat, AllocationSampler Listener) Sources(PerformanceLog log)
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         object session = typeof(PerformanceLog).GetField("_session", flags).GetValue(log);
-        return (DispatcherTimer)session.GetType().GetField("_heartbeat", flags).GetValue(session);
+        return ((DispatcherTimer)session.GetType().GetField("_heartbeat", flags).GetValue(session),
+            (AllocationSampler)session.GetType().GetField("_sampler", flags).GetValue(session));
     }
 
-    private static bool Sampling => EventSource.GetSources().Single(source =>
-        source.Name == "Microsoft-Windows-DotNETRuntime").IsEnabled(EventLevel.Verbose, (EventKeywords)1);
-
-    private static void CheckDetached(DispatcherTimer heartbeat)
+    // Other profilers can keep the runtime provider enabled. Check whether
+    // this specific listener still receives newly created sources instead.
+    private static bool Listening(AllocationSampler listener)
     {
-        Check(!heartbeat.IsEnabled, "heartbeat stopped");
+        string name = $"RecordingProbe-{Guid.NewGuid()}";
+        bool seen = false;
+        void Observe(object sender, EventSourceCreatedEventArgs e) => seen |= e.EventSource.Name == name;
+        listener.EventSourceCreated += Observe;
+        try
+        {
+            using var probe = new EventSource(name);
+            return seen;
+        }
+        finally
+        {
+            listener.EventSourceCreated -= Observe;
+        }
+    }
+
+    private static void CheckDetached((DispatcherTimer Heartbeat, AllocationSampler Listener) sources)
+    {
+        Check(!sources.Heartbeat.IsEnabled, "heartbeat stopped");
         Check(Measurements == null, "scanner observer removed");
-        // Runtime provider state catches up asynchronously after Dispose.
-        Check(SpinWait.SpinUntil(() => !Sampling, Watchdog), "GC listener detached");
+        Check(!Listening(sources.Listener), "GC listener detached");
     }
 
     private static string StartRecording(PerformanceLog log)
     {
         log.Toggle();
-        Check(log.IsRecording && !log.HasError && Heartbeat(log).IsEnabled && Sampling
+        Check(log.IsRecording && !log.HasError && Sources(log).Heartbeat.IsEnabled && Listening(Sources(log).Listener)
             && Measurements.GetInvocationList().Length == 1, "one active set of recording sources");
         return Path.Combine(PerformanceLog.Folder, log.Status);
     }
@@ -140,11 +156,11 @@ internal static partial class Program
         var clock = new RecordingClock();
         var log = new PerformanceLog(clock);
         string path = StartRecording(log);
-        DispatcherTimer heartbeat = Heartbeat(log);
+        var sources = Sources(log);
         log.RecordScan(TimeSpan.FromMilliseconds(7));
         Measurements(new("BeforeTick", TimeSpan.FromMilliseconds(1), 20, false, false));
         StopTwice(log);
-        CheckDetached(heartbeat);
+        CheckDetached(sources);
         CheckClosed(path);
         string[] rows = File.ReadAllLines(path);
         string[] scans = File.ReadAllLines(Path.ChangeExtension(path, "scans.csv"));
@@ -159,7 +175,7 @@ internal static partial class Program
         var log = new PerformanceLog(clock, path => new TestWriter(path, gate.Block));
         log.SetGame(GameProcessType.MonsterHunterRise);
         string first = StartRecording(log);
-        DispatcherTimer heartbeat = Heartbeat(log);
+        var sources = Sources(log);
         log.RecordScan(TimeSpan.FromMilliseconds(2));
         clock.Tick();
         try
@@ -172,7 +188,7 @@ internal static partial class Program
             Task closing = log.Stop();
             Check(log.Stop() == closing && !closing.IsCompleted, "Stop does not wait for a blocked write");
             clock.Advance(TimeSpan.FromSeconds(5));
-            CheckDetached(heartbeat);
+            CheckDetached(sources);
             log.SetGame(GameProcessType.MonsterHunterWorld);
             log.Toggle();
             log.Toggle();
@@ -182,7 +198,7 @@ internal static partial class Program
             oldObserver(new("Late", TimeSpan.Zero, 0, false, false));
             Check(log.RestartPending && !log.IsRecording && !clock.Running && log.Completion == closing,
                 "restart waits for prior files to close");
-            CheckDetached(heartbeat);
+            CheckDetached(sources);
         }
         finally
         {
@@ -232,14 +248,14 @@ internal static partial class Program
 
         var log = new PerformanceLog(clock, Open, errors.Enqueue);
         string first = StartRecording(log);
-        DispatcherTimer heartbeat = Heartbeat(log);
+        var sources = Sources(log);
         if (!failOnOpen)
             clock.Tick();
         Until(() => log.HasError && !errors.IsEmpty, "observe writer failure");
         string reason = failOnOpen ? "second open" : "mid-write";
         Check(!clock.Running && !log.IsRecording && log.Completion.IsFaulted &&
             errors.Count == 1 && errors.Single().Contains(reason) && log.Status == errors.Single(), $"one error for {reason}");
-        CheckDetached(heartbeat);
+        CheckDetached(sources);
         if (failOnOpen)
         {
             using var partial = File.Open(first, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
@@ -268,7 +284,7 @@ internal static partial class Program
         var errors = new ConcurrentQueue<string>();
         var log = new PerformanceLog(clock, path => new TestWriter(path, gate.Block), errors.Enqueue);
         string first = StartRecording(log);
-        DispatcherTimer heartbeat = Heartbeat(log);
+        var sources = Sources(log);
         try
         {
             clock.Tick();
@@ -279,7 +295,7 @@ internal static partial class Program
             Until(() => !errors.IsEmpty, "timeout report");
             Check(!log.Completion.IsCompleted && !log.RestartPending && errors.Count == 1 &&
                 errors.Single().Contains("incomplete") && errors.Single().Contains("Timed out"), "exit timeout cancels restart and reports incomplete output");
-            CheckDetached(heartbeat);
+            CheckDetached(sources);
         }
         finally
         {
@@ -298,7 +314,7 @@ internal static partial class Program
         Application app = Application.Current;
         var log = PerformanceLog.Current;
         string path = StartRecording(log);
-        DispatcherTimer heartbeat = Heartbeat(log);
+        var sources = Sources(log);
         log.RecordScan(TimeSpan.FromMilliseconds(17));
         Measurements(new("FinalScan", TimeSpan.Zero, 0, false, false));
         bool finishedOnExit = false;
@@ -310,7 +326,7 @@ internal static partial class Program
         app.Dispatcher.BeginInvoke(app.Shutdown);
         app.Run();
         Check(finishedOnExit && app.Dispatcher.HasShutdownFinished, "active recording closed during WPF shutdown");
-        CheckDetached(heartbeat);
+        CheckDetached(sources);
         CheckClosed(path);
         Check(File.ReadAllLines(path).Skip(1).Count(row => row.Split(',')[12] == "17.000") == 1 &&
             File.ReadAllLines(Path.ChangeExtension(path, "scans.csv")).Count(row => row.Contains(",FinalScan,1,")) == 1,

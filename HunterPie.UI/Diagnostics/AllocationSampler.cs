@@ -23,6 +23,7 @@ internal sealed class AllocationSampler : EventListener
 
     protected override void OnEventSourceCreated(EventSource source)
     {
+        base.OnEventSourceCreated(source);
         if (source.Name == "Microsoft-Windows-DotNETRuntime")
             EnableEvents(source, EventLevel.Verbose, (EventKeywords)1); // GC keyword
     }
