@@ -11,7 +11,7 @@ namespace HunterPie.Core.Observability.Logging;
 /// <summary>
 /// Keep the first 64 eligible entries for startup context and the latest 448
 /// subsequent entries. Skip tagged strings over 4096 UTF-16 units for replay
-/// only (at most 4 MiB of character data). Before configuration, buffer Info+.
+/// only (at most 4 MiB of character data). Before configuration, retain and deliver Info+.
 /// Raising the threshold filters replay at registration. Lowering it cannot
 /// recover discarded messages. Performance CSV output is independent.
 /// </summary>
@@ -51,8 +51,8 @@ internal sealed class LogDispatcher(Func<LogLevel?> currentLevel)
     {
         lock (_gate)
         {
-            LogLevel? threshold = currentLevel();
-            if (level < (threshold ?? LogLevel.Info))
+            LogLevel threshold = currentLevel() ?? LogLevel.Info;
+            if (level < threshold)
                 return;
 
             string text = $"[{tag}] {message}";
@@ -68,9 +68,6 @@ internal sealed class LogDispatcher(Func<LogLevel?> currentLevel)
                     _recent.Enqueue(entry);
                 }
             }
-
-            if (threshold is null)
-                return;
 
             foreach (ILogWriter writer in _writers)
                 LoggingUtils.ResolveLoggingFunction(type, writer)(text);

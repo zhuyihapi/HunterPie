@@ -85,6 +85,29 @@ public class LogReplayTests
     }
 
     [TestMethod]
+    public void EarlyWriterReceivesLiveStartupErrorsBeforeConfiguration()
+    {
+        LogLevel? level = null;
+        LogDispatcher state = new(() => level);
+        TaggeableLogger log = new(state, "t");
+        Recorder file = new();
+        state.Add(file);
+        log.Debug("hidden");
+        log.Error("migration");
+        string oversized = new('x', LogDispatcher.MaxLength);
+        log.Info(oversized);
+
+        level = LogLevel.Info;
+        log.Info("ready");
+        Recorder console = new();
+        state.Add(console);
+        log.Warning("live");
+
+        CollectionAssert.AreEqual(new[] { "[t] migration", "[t] " + oversized, "[t] ready", "[t] live" }, file.Entries);
+        CollectionAssert.AreEqual(new[] { "[t] migration", "[t] ready", "[t] live" }, console.Entries);
+    }
+
+    [TestMethod]
     public async Task ConcurrentRegistrationHandsOffOnceInOrder()
     {
         LogDispatcher state = new(() => LogLevel.Info);
