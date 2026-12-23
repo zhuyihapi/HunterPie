@@ -232,6 +232,7 @@ internal static partial class Program
         CheckRestartDuringWrite();
         CheckWriteFailure(failOnOpen: true);
         CheckWriteFailure(failOnOpen: false);
+        CheckWriteFailure(failOnOpen: false, queueRestart: true);
         CheckExitTimeout();
         CheckRecordingAtShutdown();
     }

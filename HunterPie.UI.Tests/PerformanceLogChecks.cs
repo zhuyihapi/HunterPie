@@ -1,3 +1,7 @@
+using HunterPie.Core.Game.Entity.Enemy;
+using HunterPie.Core.Game.Entity.Game;
+using HunterPie.Core.Game.Entity.Party;
+using HunterPie.Core.Game.Entity.Player;
 using HunterPie.Core.Domain;
 using HunterPie.Core.Domain.Enums;
 using HunterPie.UI.Diagnostics;
@@ -168,12 +172,35 @@ internal static partial class Program
             scans.Length == 2 && scans[1].Contains(",BeforeTick,1,"), "one final interval before the first tick");
     }
 
+    private class GameStub : DispatchProxy
+    {
+        private Func<string, object> _read;
+
+        public static T Create<T>(Func<string, object> read) where T : class
+        {
+            T proxy = Create<T, GameStub>();
+            ((GameStub)(object)proxy)._read = read;
+            return proxy;
+        }
+
+        protected override object Invoke(MethodInfo method, object[] args) => _read(method.Name);
+    }
+
     private static void CheckRestartDuringWrite()
     {
         var clock = new RecordingClock();
         using var gate = new WriteGate();
         var log = new PerformanceLog(clock, path => new TestWriter(path, gate.Block));
-        log.SetGame(GameProcessType.MonsterHunterRise);
+        int monsters = 2, partySize = 1;
+        var party = GameStub.Create<IParty>(_ => partySize);
+        var player = GameStub.Create<IPlayer>(_ => party);
+        var game = GameStub.Create<IGame>(method => method switch
+        {
+            "get_Monsters" => new IMonster[monsters],
+            "get_Player" => player,
+            _ => throw new NotSupportedException(method)
+        });
+        log.SetGame(GameProcessType.MonsterHunterRise, game);
         string first = StartRecording(log);
         var sources = Sources(log);
         log.RecordScan(TimeSpan.FromMilliseconds(2));
@@ -185,7 +212,9 @@ internal static partial class Program
             log.RecordScan(TimeSpan.FromMilliseconds(6));
             Action<ScanMeasurement> oldObserver = Measurements;
             oldObserver(new("DuringWrite", TimeSpan.Zero, 0, false, false));
+            (monsters, partySize) = (1, 3);
             Task closing = log.Stop();
+            (monsters, partySize) = (4, 2);
             Check(log.Stop() == closing && !closing.IsCompleted, "Stop does not wait for a blocked write");
             clock.Advance(TimeSpan.FromSeconds(5));
             CheckDetached(sources);
@@ -222,6 +251,10 @@ internal static partial class Program
             rows[2].Split(',')[1] == "MonsterHunterRise", "full tick and final partial tick each appear once");
         Check(rows[1].Split(',')[4] == "1000.0" && rows[2].Split(',')[4] == "300.0",
             "final interval ends at Stop, excluding the five-second drain");
+        Check(rows[1].Split(',')[17..19].SequenceEqual(new[] { "2", "1" }) &&
+            rows[2].Split(',')[17..19].SequenceEqual(new[] { "1", "3" }),
+            "monster and party counts reflect the tick and Stop, not later changes");
+        Check(next[1].Split(',')[17..19].SequenceEqual(new[] { "-1", "-1" }), "unavailable game counts");
         Check(next.Length == 2 && next[1].Split(',')[1] == "MonsterHunterWorld" && next[1].Split(',')[12] == "8.000",
             "new recording only receives new scans");
         string[] oldMethods = File.ReadAllLines(Path.ChangeExtension(first, "scans.csv"));
@@ -230,10 +263,11 @@ internal static partial class Program
             newMethods.Length == 2 && newMethods[1].Contains(",NewSession,1,"), "no late or cross-session methods");
     }
 
-    private static void CheckWriteFailure(bool failOnOpen)
+    private static void CheckWriteFailure(bool failOnOpen, bool queueRestart = false)
     {
         var clock = new RecordingClock();
         var errors = new ConcurrentQueue<string>();
+        using var gate = new WriteGate();
         bool fail = true;
         TextWriter Open(string path)
         {
@@ -242,7 +276,11 @@ internal static partial class Program
             return new TestWriter(path, () =>
             {
                 if (fail && !failOnOpen)
+                {
+                    if (queueRestart)
+                        gate.Block();
                     throw new IOException("mid-write");
+                }
             });
         }
 
@@ -251,7 +289,24 @@ internal static partial class Program
         var sources = Sources(log);
         if (!failOnOpen)
             clock.Tick();
-        Until(() => log.HasError && !errors.IsEmpty, "observe writer failure");
+        if (queueRestart)
+        {
+            try
+            {
+                Until(() => gate.Entered, "blocked write before failure");
+                _ = log.Stop();
+                log.Toggle();
+                Check(log.RestartPending, "restart queued before failure");
+                fail = false;
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+        Until(() => !errors.IsEmpty, "observe writer failure");
+        Check(log.HasError && !log.RestartPending && log.Status.Contains(Path.GetFileName(first)),
+            "failed recording stays visible until explicit retry");
         string reason = failOnOpen ? "second open" : "mid-write";
         Check(!clock.Running && !log.IsRecording && log.Completion.IsFaulted &&
             errors.Count == 1 && errors.Single().Contains(reason) && log.Status == errors.Single(), $"one error for {reason}");

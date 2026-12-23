@@ -39,7 +39,7 @@ On startup HunterPie copies missing settings from the folder containing `HunterP
 
 Debug is off by default. In Settings, select **Debug** to record and **Logs** to open the local `PerformanceLogs` folder. **Stop** detaches the recording sources immediately. While the last interval is being saved, selecting **Debug** queues one restart. **Cancel restart** withdraws it.
 
-On exit or restart, HunterPie waits up to three seconds for the summary, scanner and allocation CSVs to close. A write failure or timeout can leave incomplete files. During use, hover over **Retry Debug** for details. HunterPie also tries to record the error in `HunterPie_Log.txt`, allowing up to 100 ms extra on exit because the same drive may be unavailable.
+On exit or restart, HunterPie waits up to three seconds for the summary, scanner and allocation CSVs to close. A write failure or timeout can leave incomplete files. A failed recording cancels any queued restart. Hover over **Retry Debug** for the affected filename and error, then click to start a new recording. HunterPie also tries to record the error in `HunterPie_Log.txt`, allowing up to 100 ms extra on exit because the same drive may be unavailable.
 
 ## Tests and coverage
 

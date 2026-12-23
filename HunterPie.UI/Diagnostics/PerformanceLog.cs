@@ -48,7 +48,22 @@ public sealed class PerformanceLog : Bindable
         _report = report ?? LoggerFactory.Create().Error;
     }
 
-    private sealed record GameInfo(string Name, IGame? Instance);
+    private readonly record struct GameSnapshot(string Name, int Monsters, int PartySize);
+
+    private sealed record GameInfo(string Name, IGame? Instance)
+    {
+        public GameSnapshot Capture()
+        {
+            try
+            {
+                return new(Name, Instance?.Monsters.Count ?? -1, Instance?.Player.Party.Size ?? -1);
+            }
+            catch (ObjectDisposedException)
+            {
+                return new(Name, -1, -1);
+            }
+        }
+    }
 
     public void SetGame(GameProcessType? game, IGame? instance = null) =>
         _game = new(game?.ToString() ?? "None", instance);
@@ -148,8 +163,12 @@ public sealed class PerformanceLog : Bindable
         _session = null;
         IsRecording = false;
         if (error != null)
+        {
+            RestartPending = false;
             ReportFailure(session.Name, error.Message);
-        else if (!HasError)
+            return;
+        }
+        if (!HasError)
             Status = Idle;
 
         if (RestartPending)
@@ -190,7 +209,7 @@ public sealed class PerformanceLog : Bindable
         private readonly string _mode = RenderOptions.ProcessRenderMode.ToString();
         private readonly Sample _start = Sample.Read(owner._clock);
         private long _lastBeat = Stopwatch.GetTimestamp();
-        private (GameInfo Game, Sample End)? _stopped;
+        private (GameSnapshot Game, Sample End)? _stopped;
         private double _lag, _scanTotal, _scanMax, _settingsMax;
         private int _scans, _hits, _misses;
 
@@ -226,7 +245,7 @@ public sealed class PerformanceLog : Bindable
             _sampler?.Dispose();
             lock (_gate)
             {
-                _stopped = (owner._game, Sample.Read(owner._clock));
+                _stopped = (owner._game.Capture(), Sample.Read(owner._clock));
                 _lag = Math.Max(_lag, Delay());
             }
 
@@ -272,11 +291,11 @@ public sealed class PerformanceLog : Bindable
             }
         }
 
-        private (string Summary, GameInfo Game, Sample End, bool Final) TakeCounters()
+        private (string Summary, GameSnapshot Game, Sample End, bool Final) TakeCounters()
         {
             lock (_gate)
             {
-                (GameInfo game, Sample end) = _stopped ?? (owner._game, Sample.Read(owner._clock));
+                (GameSnapshot game, Sample end) = _stopped ?? (owner._game.Capture(), Sample.Read(owner._clock));
                 double lag = _stopped == null ? Math.Max(_lag, Delay()) : _lag;
                 string result = FormattableString.Invariant($"{lag:F2},{_scans},{_scanTotal / Math.Max(1, _scans):F3},{_scanMax:F3},{_hits},{_misses},{_settingsMax:F3}");
                 _scans = _hits = _misses = 0;
@@ -318,7 +337,7 @@ public sealed class PerformanceLog : Bindable
                 // during a slow write belong to the next (possibly final) row.
                 string extra = Counters.Take(timestamp, game.Name, methods);
                 _sampler!.Take(timestamp, game.Name, samples);
-                string row = FormattableString.Invariant($"{timestamp},{game.Name},{_mode},{_tier},{ms:F1},{percent:F2},{process.WorkingSet64 / mib:F2},{process.PrivateMemorySize64 / mib:F2},{(end.Allocated - start.Allocated) / mib:F2},{(end.Paused - start.Paused).TotalMilliseconds:F2},{summary},{game.Instance?.Monsters.Count ?? -1},{game.Instance?.Player.Party.Size ?? -1},{extra}");
+                string row = FormattableString.Invariant($"{timestamp},{game.Name},{_mode},{_tier},{ms:F1},{percent:F2},{process.WorkingSet64 / mib:F2},{process.PrivateMemorySize64 / mib:F2},{(end.Allocated - start.Allocated) / mib:F2},{(end.Paused - start.Paused).TotalMilliseconds:F2},{summary},{game.Monsters},{game.PartySize},{extra}");
                 details.Write(methods.GetStringBuilder());
                 details.Flush();
                 methods.GetStringBuilder().Clear();
