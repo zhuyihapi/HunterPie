@@ -77,4 +77,4 @@ Thanks to Haato and all [HunterPie contributors](https://github.com/Haato3o/Hunt
 
 This fork as a whole is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`).
 
-Upstream HunterPie code retains its [Apache License 2.0](LICENSES/Apache-2.0.txt) terms. The [original MIT notice](LICENSES/MIT.txt) is preserved for earlier code. Third-party components retain their respective licenses.
+Upstream HunterPie code retains its [Apache License 2.0](LICENSES/Apache-2.0.txt) terms. Third-party components retain their respective licenses.
