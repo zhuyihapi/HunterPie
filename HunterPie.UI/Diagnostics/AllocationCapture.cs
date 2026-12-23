@@ -224,7 +224,6 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
     {
         try
         {
-            Directory.CreateDirectory(PerformanceLog.Folder);
             using var writer = open(window.File);
             writer.WriteLine("utc,game,event,type,samples");
             await foreach (Batch batch in window.Rows.Reader.ReadAllAsync().ConfigureAwait(false))
@@ -245,7 +244,18 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
         catch (Exception ex)
         {
             lock (_gate)
-                Fail(window, ex.Message);
+            {
+                if (ex is RecordingStoreException failure)
+                {
+                    // The shared store wakes the main writer to report this once.
+                    window.Error = failure;
+                    window.PendingFlush?.TrySetException(ex);
+                    if (_window == window)
+                        Release();
+                }
+                else
+                    Fail(window, ex.Message);
+            }
         }
         return window.Error;
     }

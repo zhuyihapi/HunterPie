@@ -165,7 +165,7 @@ internal static partial class Program
         log.Toggle();
         Check(log.IsRecording && !log.HasError && Sources(log).Heartbeat.IsEnabled && Sources(log).Listener == null
             && Measurements.GetInvocationList().Length == 1, "one active set of recording sources");
-        return Path.Combine(PerformanceLog.Folder, log.Status);
+        return Path.Combine(log.OutputFolder, log.Status);
     }
 
     private static void StopTwice(PerformanceLog log)
@@ -483,7 +483,7 @@ internal static partial class Program
         }
 
         Until(() => log.IsRecording, "queued restart");
-        string second = Path.Combine(PerformanceLog.Folder, log.Status);
+        string second = Path.Combine(log.OutputFolder, log.Status);
         Check(first != second && !log.RestartPending && Measurements.GetInvocationList().Length == 1,
             "one new session after drain");
         CheckClosed(first);
