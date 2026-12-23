@@ -13,6 +13,7 @@ permissions:
 jobs:
   tests:
     outputs:
+      passed: ${{ steps.checks.outputs.passed }}
       coverage: ${{ steps.checks.outputs.coverage }}
     runs-on: windows-latest
     timeout-minutes: 25
@@ -46,12 +47,14 @@ jobs:
       contents: write
     concurrency: coverage-badge
     steps:
-      - name: Publish coverage for the current main commit
+      - name: Publish test badges for the current main commit
         env:
           GH_TOKEN: ${{ github.token }}
+          PASSED: ${{ needs.tests.outputs.passed }}
           COVERAGE: ${{ needs.tests.outputs.coverage }}
         run: |
           set -euo pipefail
+          [[ "$PASSED" =~ ^[1-9][0-9]*$ ]]
           [[ "$COVERAGE" =~ ^[0-9]+\.[0-9]$ ]]
           color=$(jq -nr --argjson n "$COVERAGE" 'if $n >= 80 then "brightgreen" elif $n >= 60 then "green" elif $n >= 40 then "yellow" elif $n >= 20 then "orange" else "red" end')
           gh auth setup-git
@@ -63,8 +66,9 @@ jobs:
           fi
           jq -n --arg value "$COVERAGE%" --arg color "$color" \
             '{schemaVersion:1, label:"Core suite line coverage", message:$value, color:$color}' > coverage.json
-          git add coverage.json
+          jq -n --arg value "$PASSED passed" '{schemaVersion:1, label:"tests", message:$value, color:"brightgreen"}' > tests.json
+          git add coverage.json tests.json
           if git diff --cached --quiet; then exit 0; fi
           if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then exit 0; fi
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Update coverage for $GITHUB_SHA"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Update test badges for $GITHUB_SHA"
           git push origin HEAD:refs/heads/badges
