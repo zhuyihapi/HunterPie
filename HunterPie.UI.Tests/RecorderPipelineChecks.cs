@@ -1,6 +1,7 @@
 using HunterPie.Core.Domain;
 using HunterPie.UI.Diagnostics;
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -167,7 +168,59 @@ internal static partial class Program
             scans.Flushes >= 4 && summary.Flushes >= 5, "delayed interval and Stop flush");
     }
 
-    private static void CheckAllocationBacklog()
+    private static void CheckAllocationFlushFailure(bool disable)
+    {
+        var clock = new RecordingClock();
+        using var gate = new WriteGate();
+        var errors = new ConcurrentQueue<string>();
+        FlushWriter summary = null;
+        var log = new PerformanceLog(clock, file =>
+        {
+            if (file.Contains(".allocations-"))
+            {
+                gate.Block();
+                throw new IOException("gated allocation open");
+            }
+            if (file.EndsWith(".scans.csv"))
+                return File.CreateText(file);
+            return summary = new FlushWriter(file);
+        }, errors.Enqueue);
+        string path = StartRecording(log);
+        log.Profile(true);
+        Task flush;
+        try
+        {
+            Until(() => gate.Entered, "gated allocation open");
+            if (disable)
+                log.Profile(false);
+            flush = log.FlushAsync();
+            Until(() => summary != null && Volatile.Read(ref summary.Flushes) == 2, "forced summary flush");
+            Check(!flush.IsCompleted, "flush waits for active or draining allocation file");
+        }
+        finally
+        {
+            gate.Release();
+        }
+        try
+        {
+            flush.WaitAsync(Watchdog).GetAwaiter().GetResult();
+            throw new InvalidOperationException("allocation failure incorrectly acknowledged");
+        }
+        catch (IOException ex) when (ex.Message.Contains("gated allocation open"))
+        {
+            Check(true, disable ? "draining window faults flush" : "active window faults flush");
+        }
+
+        Until(() => !errors.IsEmpty && log.ProfileError.Contains("gated allocation open"), "visible flush failure");
+        log.RecordScan(TimeSpan.FromMilliseconds(43));
+        clock.Tick();
+        Until(() => Volatile.Read(ref summary.Rows) == 2, "ordinary summary after faulted flush");
+        StopTwice(log);
+        Check(errors.Count == 1 && !log.HasError && File.ReadAllLines(path)[2].Contains(",1,43.000,43.000,"),
+            "one allocation error and continued summary output");
+    }
+
+    private static void CheckAllocationBacklog(bool stopPending)
     {
         var clock = new RecordingClock();
         using var gate = new WriteGate();
@@ -185,7 +238,7 @@ internal static partial class Program
         });
         string path = StartRecording(log);
         log.Profile(true);
-        Task flush;
+        Task flush, followUp;
         try
         {
             Until(() => gate.Entered, "allocation writer blocked");
@@ -200,18 +253,27 @@ internal static partial class Program
                 log.Profile(true);
             flush = log.FlushAsync();
             Until(() => Volatile.Read(ref summary.Rows) == 13, "forced summary under allocation pressure");
-            Check(!flush.IsCompleted && flush == log.FlushAsync(), "one pending barrier waits for allocation output");
-            log.Profile(false);
+            log.RecordScan(TimeSpan.FromMilliseconds(77));
+            followUp = log.FlushAsync();
+            Check(!flush.IsCompleted && followUp != flush && followUp == log.FlushAsync(),
+                "later callers share only the unsealed follow-up snapshot");
+            if (stopPending)
+                _ = log.Stop();
+            else
+                log.Profile(false);
             Check(!Listening(listener) && log.ProfileError == "", "terminal marker retains reserved capacity");
         }
         finally
         {
             gate.Release();
         }
-        flush.WaitAsync(Watchdog).GetAwaiter().GetResult();
+        followUp.WaitAsync(Watchdog).GetAwaiter().GetResult();
+        using (var reader = new StreamReader(File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)))
+            Check(flush.IsCompletedSuccessfully && reader.ReadToEnd().Contains(",1,77.000,77.000,"),
+                stopPending ? "Stop drains the pending follow-up" : "follow-up includes intervening scan before another tick or Stop");
         StopTwice(log);
         var rows = File.ReadAllLines(Path.ChangeExtension(path, "allocations-001.csv")).Skip(1).ToArray();
-        Check(rows[0].Contains(",start,") && rows[^1].Contains(",disable,") &&
+        Check(rows[0].Contains(",start,") && rows[^1].Contains(stopPending ? ",stop," : ",disable,") &&
             rows.Where(r => r.Contains(",sample,\"Synthetic\",")).Sum(r => int.Parse(r.Split(',')[4])) == 12 &&
             rows.Single(r => r.Contains(",sample_merge,,")).EndsWith(",9") &&
             rows.Count(r => r.Contains(",renew,")) == 2 &&

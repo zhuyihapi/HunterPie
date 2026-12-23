@@ -524,6 +524,8 @@ internal static partial class Program
                 gate.Block();
                 throw new IOException("second open");
             }
+            if (path.EndsWith(".scans.csv", StringComparison.Ordinal) || path.Contains(".allocations-"))
+                return File.CreateText(path);
             return new TestWriter(path, () =>
             {
                 if (fail && !failOnOpen)
@@ -542,7 +544,10 @@ internal static partial class Program
         if (failOnOpen)
             gate.Release();
         else
+        {
+            sources.Listener.Record("Synthetic");
             clock.Tick();
+        }
         if (queueRestart)
         {
             try
@@ -570,7 +575,11 @@ internal static partial class Program
             using var partial = File.Open(first, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         }
         else
+        {
             CheckClosed(first);
+            Check(File.ReadAllText(Path.ChangeExtension(first, "allocations-001.csv")).Contains("Synthetic") &&
+                log.ProfileError == "", "summary failure leaves allocation output intact");
+        }
 
         fail = false;
         CheckRecovery(log, errors);

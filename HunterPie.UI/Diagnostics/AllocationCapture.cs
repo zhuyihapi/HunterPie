@@ -17,7 +17,7 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
 {
     private static readonly TimeSpan Duration = TimeSpan.FromMinutes(10);
     private readonly object _gate = new();
-    private readonly List<Task> _writers = new();
+    private readonly List<Task<IOException?>> _writers = new();
     private AllocationSampler? _sampler;
     private ITimer? _expiry;
     private long _renewed;
@@ -34,8 +34,8 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
         public Channel<Batch> Rows { get; } = Channel.CreateBounded<Batch>(8);
         public long Merged, MissedRenewals;
         public TaskCompletionSource? PendingFlush;
-        public Task Writer = Task.CompletedTask;
-        public bool Failed { get; set; }
+        public Task<IOException?> Writer = Task.FromResult<IOException?>(null);
+        public IOException? Error;
     }
 
     public string? LastError { get; private set; }
@@ -43,13 +43,13 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
     // Called under _gate. A full queue and a later disk error can affect the same file.
     private void Fail(Window window, string reason)
     {
-        if (window.Failed)
+        if (window.Error != null)
             return;
-        window.Failed = true;
-        window.PendingFlush?.TrySetException(new IOException(reason));
+        window.Error = new IOException($"{Path.GetFileName(window.File)}: {reason}");
+        window.PendingFlush?.TrySetException(window.Error);
         if (_window == window)
             Release();
-        LastError = $"Allocation capture failed. {Path.GetFileName(window.File)}: {reason}";
+        LastError = $"Allocation capture failed. {window.Error.Message}";
         report(LastError);
     }
 
@@ -163,9 +163,9 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
             }
 
             var pending = new List<Task>(MaxWriters);
-            foreach (Task writer in _writers)
+            foreach (var writer in _writers)
                 if (writer != _window?.Writer)
-                    pending.Add(writer);
+                    pending.Add(RequireCompleteFileAsync(writer));
             if (_window is { } window)
             {
                 var ack = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -212,7 +212,15 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
         }
     }
 
-    private async Task WriteAsync(Window window)
+    // Close waits for resource release without faulting ordinary Debug. Only
+    // an explicit flush requires the draining file to have succeeded.
+    private static async Task RequireCompleteFileAsync(Task<IOException?> writer)
+    {
+        if (await writer.ConfigureAwait(false) is { } error)
+            throw error;
+    }
+
+    private async Task<IOException?> WriteAsync(Window window)
     {
         try
         {
@@ -239,5 +247,6 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
             lock (_gate)
                 Fail(window, ex.Message);
         }
+        return window.Error;
     }
 }

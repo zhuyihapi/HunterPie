@@ -165,7 +165,7 @@ public sealed class PerformanceLog : Bindable
         IsRecording = true;
     }
 
-    /// <summary>Snapshot and flush all recording streams. Concurrent requests share one barrier.</summary>
+    /// <summary>Snapshot and flush all recording streams. Requests share a barrier only until its snapshot is taken.</summary>
     public Task FlushAsync()
     {
         _dispatcher.VerifyAccess();
@@ -312,8 +312,8 @@ public sealed class PerformanceLog : Bindable
         private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(1);
         private ITimer? _timer;
         private long _ticks;
-        private TaskCompletionSource? _flush;
-        private bool _flushRequested;
+        private TaskCompletionSource? _pendingFlush;
+        private TaskCompletionSource? _activeFlush;
         private bool _finished;
 
         public Task FlushAsync()
@@ -322,13 +322,13 @@ public sealed class PerformanceLog : Bindable
             {
                 if (_finished || _stopped != null)
                     return owner.Completion;
-                if (_flush is not { Task.IsCompleted: false })
+                if (_pendingFlush == null)
                 {
-                    _flush = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    _flushRequested = true;
-                    _wake.Writer.TryWrite(true);
+                    _pendingFlush = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    if (_activeFlush == null)
+                        _wake.Writer.TryWrite(true);
                 }
-                return _flush.Task;
+                return _pendingFlush.Task;
             }
         }
 
@@ -455,9 +455,17 @@ public sealed class PerformanceLog : Bindable
                 _wake.Reader.TryRead(out _);
                 (GameSnapshot game, Sample end) = _stopped ?? (current, Sample.Read(owner._clock));
                 double lag = _stopped == null ? Math.Max(_lag, Delay()) : _lag;
+                // A sealed snapshot cannot cover later callers. Keep a single
+                // follow-up while allocation I/O drains. Stop has already closed
+                // the allocation queue, so the final row can cover that request.
+                TaskCompletionSource? request = null;
+                if (_pendingFlush != null && (_activeFlush == null || _stopped != null))
+                {
+                    request = _activeFlush = _pendingFlush;
+                    _pendingFlush = null;
+                }
                 var result = new Interval(lag, _scans, _scanTotal, _scanMax, _hits, _misses, _settingsMax,
-                    _ticks, _flushRequested ? _flush : null, game, end, _stopped != null);
-                _flushRequested = false;
+                    _ticks, request, game, end, _stopped != null);
                 _ticks = _scans = _hits = _misses = 0;
                 _lag = _scanTotal = _scanMax = _settingsMax = 0;
                 return result;
@@ -475,7 +483,8 @@ public sealed class PerformanceLog : Bindable
                 lock (_gate)
                 {
                     _finished = true;
-                    _flush?.TrySetException(ex);
+                    _activeFlush?.TrySetException(ex);
+                    _pendingFlush?.TrySetException(ex);
                 }
                 throw;
             }
@@ -485,16 +494,29 @@ public sealed class PerformanceLog : Bindable
             }
         }
 
-        private static async Task CompleteFlushAsync(TaskCompletionSource request, Task allocations)
+        private async Task CompleteFlushAsync(TaskCompletionSource request, Task allocations)
         {
+            Exception? failure = null;
             try
             {
                 await allocations.ConfigureAwait(false);
-                request.TrySetResult();
             }
             catch (Exception ex)
             {
-                request.TrySetException(ex);
+                failure = ex;
+            }
+            lock (_gate)
+            {
+                if (failure == null)
+                    request.TrySetResult();
+                else
+                    request.TrySetException(failure);
+                if (_activeFlush == request)
+                {
+                    _activeFlush = null;
+                    if (_pendingFlush != null)
+                        _wake.Writer.TryWrite(true);
+                }
             }
         }
 
@@ -510,6 +532,7 @@ public sealed class PerformanceLog : Bindable
             writer.Flush();
             Sample start = _start;
             long lastFlush = start.Timestamp;
+            Task completing = Task.CompletedTask;
             while (true)
             {
                 await _wake.Reader.ReadAsync().ConfigureAwait(false);
@@ -535,10 +558,17 @@ public sealed class PerformanceLog : Bindable
                     writer.Flush();
                     lastFlush = end.Timestamp;
                     if (interval.Flush != null)
-                        _ = CompleteFlushAsync(interval.Flush, allocations);
+                    {
+                        if (interval.Final)
+                            await completing.ConfigureAwait(false);
+                        completing = CompleteFlushAsync(interval.Flush, allocations);
+                    }
                 }
                 if (interval.Final)
+                {
+                    await completing.ConfigureAwait(false);
                     return;
+                }
                 start = end;
             }
         }

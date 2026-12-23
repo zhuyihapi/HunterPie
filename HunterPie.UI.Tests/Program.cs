@@ -234,7 +234,10 @@ internal static partial class Program
         CheckConcurrentSnapshots();
         CheckSlowScannerFile();
         CheckFlushCadence();
-        CheckAllocationBacklog();
+        CheckAllocationFlushFailure(false);
+        CheckAllocationFlushFailure(true);
+        CheckAllocationBacklog(false);
+        CheckAllocationBacklog(true);
         CheckImmediateStop();
         CheckProfiling();
         CheckProfileFailure();
