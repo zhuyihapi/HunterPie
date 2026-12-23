@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Threading.Channels;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -164,6 +165,13 @@ public sealed class PerformanceLog : Bindable
         IsRecording = true;
     }
 
+    /// <summary>Snapshot and flush all recording streams. Requests share a barrier only until its snapshot is taken.</summary>
+    public Task FlushAsync()
+    {
+        _dispatcher.VerifyAccess();
+        return IsRecording && _session is { } session ? session.FlushAsync() : Completion;
+    }
+
     public Task Stop()
     {
         _dispatcher.VerifyAccess();
@@ -296,10 +304,44 @@ public sealed class PerformanceLog : Bindable
         private long _lastBeat = Stopwatch.GetTimestamp();
         private (GameSnapshot Game, Sample End)? _stopped;
         private double _lag, _scanTotal, _scanMax, _settingsMax;
-        private int _scans, _hits, _misses;
+        private long _scans, _hits, _misses;
 
         public PerformanceCounters Counters { get; } = new();
-        private readonly PeriodicTimer _timer = new(TimeSpan.FromSeconds(1), owner._clock);
+        // The wake-up contains no data. A stalled writer leaves one pending
+        // wake-up and one live interval, never a queue of formatted snapshots.
+        private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(1);
+        private ITimer? _timer;
+        private long _ticks;
+        private TaskCompletionSource? _pendingFlush;
+        private TaskCompletionSource? _activeFlush;
+        private bool _finished;
+
+        public Task FlushAsync()
+        {
+            lock (_gate)
+            {
+                if (_finished || _stopped != null)
+                    return owner.Completion;
+                if (_pendingFlush == null)
+                {
+                    _pendingFlush = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    if (_activeFlush == null)
+                        _wake.Writer.TryWrite(true);
+                }
+                return _pendingFlush.Task;
+            }
+        }
+
+        private void Tick(object? state)
+        {
+            lock (_gate)
+            {
+                if (_stopped != null)
+                    return;
+                _ticks++;
+                _wake.Writer.TryWrite(true);
+            }
+        }
 
         // Freeze cumulative metrics at the actual boundary. A slow previous
         // write must not extend a recording through the wait for disk.
@@ -311,6 +353,7 @@ public sealed class PerformanceLog : Bindable
 
         public void Attach()
         {
+            _timer = owner._clock.CreateTimer(Tick, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
             Scannable.Measured += Counters.RecordMethod;
             _heartbeat.Interval = TimeSpan.FromMilliseconds(100);
             _heartbeat.Tick += Beat;
@@ -328,15 +371,15 @@ public sealed class PerformanceLog : Bindable
             Counters.Stop();
             _ = Capture.Close();
             UpdateDisplay();
+            GameSnapshot current = owner._game.Capture();
             lock (_gate)
             {
-                _stopped = (owner._game.Capture(), Sample.Read(owner._clock));
+                _stopped = (current, Sample.Read(owner._clock));
                 _lag = Math.Max(_lag, Delay());
             }
 
-            // Wake a waiting writer, or make its next wait return false if it
-            // is already writing. Only the worker drains the final interval.
-            _timer.Dispose();
+            _timer?.Dispose();
+            _wake.Writer.TryWrite(true);
         }
 
         public void UpdateDisplay()
@@ -390,16 +433,42 @@ public sealed class PerformanceLog : Bindable
             }
         }
 
-        private (string Summary, GameSnapshot Game, Sample End, bool Final) TakeCounters()
+        private readonly record struct Interval(double Lag, long Scans, double ScanTotal, double ScanMax,
+            long Hits, long Misses, double SettingsMax, long Ticks, TaskCompletionSource? Flush,
+            GameSnapshot Game, Sample End, bool Final)
         {
+            public string Summary => FormattableString.Invariant($"{Lag:F2},{Scans},{ScanTotal / Math.Max(1, Scans):F3},{ScanMax:F3},{Hits},{Misses},{SettingsMax:F3}");
+        }
+
+        private Interval TakeCounters()
+        {
+            // Reading game collections can take application locks. Keep them
+            // independent of the scan and settings producers.
+            GameSnapshot? stoppedGame;
+            lock (_gate)
+                stoppedGame = _stopped?.Game;
+            GameSnapshot current = stoppedGame ?? owner._game.Capture();
+
             lock (_gate)
             {
-                (GameSnapshot game, Sample end) = _stopped ?? (owner._game.Capture(), Sample.Read(owner._clock));
+                // A tick, Stop and a flush may have arrived together.
+                _wake.Reader.TryRead(out _);
+                (GameSnapshot game, Sample end) = _stopped ?? (current, Sample.Read(owner._clock));
                 double lag = _stopped == null ? Math.Max(_lag, Delay()) : _lag;
-                string result = FormattableString.Invariant($"{lag:F2},{_scans},{_scanTotal / Math.Max(1, _scans):F3},{_scanMax:F3},{_hits},{_misses},{_settingsMax:F3}");
-                _scans = _hits = _misses = 0;
+                // A sealed snapshot cannot cover later callers. Keep a single
+                // follow-up while allocation I/O drains. Stop has already closed
+                // the allocation queue, so the final row can cover that request.
+                TaskCompletionSource? request = null;
+                if (_pendingFlush != null && (_activeFlush == null || _stopped != null))
+                {
+                    request = _activeFlush = _pendingFlush;
+                    _pendingFlush = null;
+                }
+                var result = new Interval(lag, _scans, _scanTotal, _scanMax, _hits, _misses, _settingsMax,
+                    _ticks, request, game, end, _stopped != null);
+                _ticks = _scans = _hits = _misses = 0;
                 _lag = _scanTotal = _scanMax = _settingsMax = 0;
-                return (result, game, end, _stopped != null);
+                return result;
             }
         }
 
@@ -409,9 +478,45 @@ public sealed class PerformanceLog : Bindable
             {
                 await WriteSummaryAsync().ConfigureAwait(false);
             }
+            catch (Exception ex)
+            {
+                lock (_gate)
+                {
+                    _finished = true;
+                    _activeFlush?.TrySetException(ex);
+                    _pendingFlush?.TrySetException(ex);
+                }
+                throw;
+            }
             finally
             {
                 await Capture.Close().ConfigureAwait(false);
+            }
+        }
+
+        private async Task CompleteFlushAsync(TaskCompletionSource request, Task allocations)
+        {
+            Exception? failure = null;
+            try
+            {
+                await allocations.ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            lock (_gate)
+            {
+                if (failure == null)
+                    request.TrySetResult();
+                else
+                    request.TrySetException(failure);
+                if (_activeFlush == request)
+                {
+                    _activeFlush = null;
+                    if (_pendingFlush != null)
+                        _wake.Writer.TryWrite(true);
+                }
             }
         }
 
@@ -422,37 +527,48 @@ public sealed class PerformanceLog : Bindable
             using var process = Process.GetCurrentProcess();
             using var writer = owner._open(path);
             using var details = owner._open(Path.ChangeExtension(path, "scans.csv"));
-            using var methods = new StringWriter();
             details.WriteLine(PerformanceCounters.MethodColumns);
-            writer.WriteLine("utc,game,render_mode,wpf_tier,interval_ms,cpu_pct,working_set_mib,private_mib,allocated_mib,gc_pause_ms,ui_delay_max_ms,scan_count,scan_avg_ms,scan_max_ms,settings_hits,settings_misses,settings_max_ms,monster_count,party_size," + PerformanceCounters.Columns);
+            writer.WriteLine("utc,game,render_mode,wpf_tier,interval_ms,cpu_pct,working_set_mib,private_mib,allocated_mib,gc_pause_ms,ui_delay_max_ms,scan_count,scan_avg_ms,scan_max_ms,settings_hits,settings_misses,settings_max_ms,monster_count,party_size," + PerformanceCounters.Columns + ",coalesced_ticks");
             writer.Flush();
             Sample start = _start;
+            long lastFlush = start.Timestamp;
+            Task completing = Task.CompletedTask;
             while (true)
             {
-                _ = await _timer.WaitForNextTickAsync().ConfigureAwait(false);
-                // Dispose can resume the timer awaiter inline on the caller.
-                // In particular, never let Stop run disk I/O on the dispatcher.
-                if (owner._dispatcher.CheckAccess())
-                    await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-
+                await _wake.Reader.ReadAsync().ConfigureAwait(false);
                 process.Refresh();
-                var (summary, game, end, final) = TakeCounters();
+                Interval interval = TakeCounters();
+                Sample end = interval.End;
+                GameSnapshot game = interval.Game;
+                bool flush = interval.Final || interval.Flush != null ||
+                    owner._clock.GetElapsedTime(lastFlush, end.Timestamp) >= TimeSpan.FromSeconds(5);
                 double ms = owner._clock.GetElapsedTime(start.Timestamp, end.Timestamp).TotalMilliseconds;
                 double percent = 100 * (end.Cpu - start.Cpu).TotalMilliseconds / Math.Max(1, ms) / Environment.ProcessorCount;
                 const double mib = 1024 * 1024;
                 string timestamp = end.Utc.ToString("O");
                 // Snapshot every stream before doing I/O. Measurements arriving
                 // during a slow write belong to the next (possibly final) row.
-                string extra = Counters.Take(timestamp, game.Name, methods);
-                Capture.Collect();
-                string row = FormattableString.Invariant($"{timestamp},{game.Name},{_mode},{_tier},{ms:F1},{percent:F2},{process.WorkingSet64 / mib:F2},{process.PrivateMemorySize64 / mib:F2},{(end.Allocated - start.Allocated) / mib:F2},{(end.Paused - start.Paused).TotalMilliseconds:F2},{summary},{game.Monsters},{game.PartySize},{extra}");
-                details.Write(methods.GetStringBuilder());
-                details.Flush();
-                methods.GetStringBuilder().Clear();
+                Task allocations = Capture.Collect(flush, interval.Flush != null);
+                string extra = Counters.Take(timestamp, game.Name, details);
+                string row = FormattableString.Invariant($"{timestamp},{game.Name},{_mode},{_tier},{ms:F1},{percent:F2},{process.WorkingSet64 / mib:F2},{process.PrivateMemorySize64 / mib:F2},{(end.Allocated - start.Allocated) / mib:F2},{(end.Paused - start.Paused).TotalMilliseconds:F2},{interval.Summary},{game.Monsters},{game.PartySize},{extra},{Math.Max(0, interval.Ticks - 1)}");
                 writer.WriteLine(row);
-                writer.Flush();
-                if (final)
+                if (flush)
+                {
+                    details.Flush();
+                    writer.Flush();
+                    lastFlush = end.Timestamp;
+                    if (interval.Flush != null)
+                    {
+                        if (interval.Final)
+                            await completing.ConfigureAwait(false);
+                        completing = CompleteFlushAsync(interval.Flush, allocations);
+                    }
+                }
+                if (interval.Final)
+                {
+                    await completing.ConfigureAwait(false);
                     return;
+                }
                 start = end;
             }
         }

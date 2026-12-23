@@ -156,6 +156,8 @@ internal static partial class Program
         Height();
         Check(Math.Abs(scroll.VerticalOffset - 360) < 1, $"wheel offset {scroll.VerticalOffset}");
         CheckSettingsCache();
+        if (Environment.GetEnvironmentVariable("HUNTERPIE_REPLAY") == "1")
+            ReplayCounters();
         CheckPerformanceLog();
     }
 
@@ -221,7 +223,7 @@ internal static partial class Program
         var lines = File.ReadAllLines(path);
         Check(lines.Length >= 2 && !log.IsRecording, "local CSV capture");
         var values = lines[1].Split(',');
-        Check(values.Length == lines[0].Split(',').Length && values.Length == 27, "CSV columns");
+        Check(values.Length == lines[0].Split(',').Length && values.Length == 29, "CSV columns");
         Check(double.Parse(values[10], CultureInfo.InvariantCulture) >= 100, "detect UI stall");
         Check(values[11] == "2" && values[12] == "4.000" && values[13] == "6.000", "scan metrics");
         Check(values[14] == "1" && values[15] == "1" && values[16] == "10.000", "settings metrics");
@@ -229,6 +231,13 @@ internal static partial class Program
         Check(File.ReadAllLines(Path.ChangeExtension(path, "scans.csv"))[0].Contains("sync_alloc_bytes"), "scanner CSV");
         Check(Array.Exists(File.ReadAllLines(Path.ChangeExtension(path, "allocations-001.csv")),
             line => line.Contains("System.Byte[]")), "runtime allocation sampling");
+        CheckConcurrentSnapshots();
+        CheckSlowScannerFile();
+        CheckFlushCadence();
+        CheckAllocationFlushFailure(false);
+        CheckAllocationFlushFailure(true);
+        CheckAllocationBacklog(false);
+        CheckAllocationBacklog(true);
         CheckImmediateStop();
         CheckProfiling();
         CheckProfileFailure();

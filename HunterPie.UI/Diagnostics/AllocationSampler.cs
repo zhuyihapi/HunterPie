@@ -10,7 +10,10 @@ namespace HunterPie.UI.Diagnostics;
 /// <summary>Process-wide GC allocation ticks, including work after an await.</summary>
 internal sealed class AllocationSampler : EventListener
 {
-    private readonly Dictionary<string, int> _samples = new();
+    internal const int MaxTypes = 512;
+    private readonly object _gate = new();
+    private Dictionary<string, long> _samples = new();
+    private long _lost;
     private volatile bool _stopped;
 
     // End the event subscription immediately. The writer can still drain the
@@ -44,21 +47,45 @@ internal sealed class AllocationSampler : EventListener
             return;
 
         // Never keep object addresses or event payloads. A tick is not an exact byte count.
-        lock (_samples)
-            if (!_stopped)
-                _samples[type] = _samples.GetValueOrDefault(type) + 1;
+        Record(type);
     }
 
-    public void Take(string timestamp, string game, TextWriter buffer)
+    internal void Record(string type)
     {
-        lock (_samples)
+        lock (_gate)
         {
-            foreach (var (type, count) in _samples)
+            if (_stopped)
+                return;
+            if (type.Length > PerformanceCounters.MaxKeyLength ||
+                (_samples.Count >= MaxTypes && !_samples.ContainsKey(type)))
+                _lost++;
+            else
+                _samples[type] = _samples.GetValueOrDefault(type) + 1;
+        }
+    }
+
+    public readonly record struct Snapshot(Dictionary<string, long> Samples, long Lost)
+    {
+        public void Write(string timestamp, string game, TextWriter writer)
+        {
+            foreach (var (type, count) in Samples)
             {
                 string escaped = type.Replace("\"", "\"\"");
-                buffer.WriteLine($"{timestamp},{game},sample,\"{escaped}\",{count}");
+                writer.WriteLine($"{timestamp},{game},sample,\"{escaped}\",{count}");
             }
-            _samples.Clear();
+            if (Lost > 0)
+                writer.WriteLine($"{timestamp},{game},type_loss,,{Lost}");
+        }
+    }
+
+    public Snapshot Take()
+    {
+        lock (_gate)
+        {
+            var result = new Snapshot(_samples, _lost);
+            _samples = new();
+            _lost = 0;
+            return result;
         }
     }
 }
