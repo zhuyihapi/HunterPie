@@ -7,6 +7,7 @@ using HunterPie.Core.Observability.Logging;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Threading.Channels;
@@ -48,6 +49,21 @@ public sealed class PerformanceLog : Bindable
     public string ProfileAction { get; private set => SetValue(ref field, value); } = "Profile allocations";
     public bool IsProfiling { get; private set => SetValue(ref field, value); }
     public string ProfileError { get; private set => SetValue(ref field, value); } = "";
+
+    public string IncidentStatus { get; private set => SetValue(ref field, value); } = "";
+    public bool CanMark { get; private set => SetValue(ref field, value); }
+
+    public void MarkIncident()
+    {
+        _dispatcher.VerifyAccess();
+        if (!CanMark || !IsRecording || _session is not { } session)
+            return;
+        if (session.Mark())
+        {
+            CanMark = false;
+            IncidentStatus = "Collecting incident. Stop saves a shorter window.";
+        }
+    }
 
     public void Profile(bool enable)
     {
@@ -178,6 +194,7 @@ public sealed class PerformanceLog : Bindable
         }, TaskScheduler.Default);
         Status = name;
         IsRecording = true;
+        CanMark = true;
     }
 
     internal static string FormatEvent(WildsRow e) =>
@@ -196,6 +213,7 @@ public sealed class PerformanceLog : Bindable
         RestartPending = false;
         if (_session is { } session)
         {
+            CanMark = false;
             session.Detach();
             IsRecording = false;
             if (!HasError)
@@ -234,6 +252,9 @@ public sealed class PerformanceLog : Bindable
         // Exit may discard the queued display update. Completion includes all allocation writers.
         if (session.Capture.LastError is { } warning)
             ProfileError = warning;
+        if (session.ExportStatus is { Length: > 0 } result)
+            IncidentStatus = result;
+        CanMark = false;
         _session = null;
         IsRecording = false;
         if (error != null)
@@ -353,12 +374,82 @@ public sealed class PerformanceLog : Bindable
             }
         }
 
+        private Incident? _incident;
+        private Task _initial = Task.CompletedTask;
+        private Task<string> _export = Task.FromResult("");
+
+        public string? ExportStatus => _export.IsCompletedSuccessfully ? _export.Result : null;
+
+        public bool Mark()
+        {
+            lock (_gate)
+            {
+                if (_writerFailed || _stopped != null || _incident != null || !_export.IsCompleted)
+                    return false;
+                _incident = new(owner._clock.GetUtcNow().UtcDateTime, _start.Utc, owner._game.Name,
+                    _mode, _tier, Capture.Remaining > TimeSpan.Zero);
+                _initial = FlushAsync();
+                return true;
+            }
+        }
+
+        // The active journal protects all source segments until export completes.
+        // Neither the dispatcher nor the summary writer waits for export during recording.
+        private void BeginExport(DateTime end, Task barrier)
+        {
+            if (_incident is not { } incident)
+                return;
+            _incident = null;
+            var ready = Task.WhenAll(_initial, barrier);
+            _export = Task.Run(async () =>
+            {
+                string status;
+                try
+                {
+                    try
+                    {
+                        await ready.ConfigureAwait(false);
+                    }
+                    catch (AllocationCapture.ProfileException) when (
+                        ready.Exception!.InnerExceptions.All(e => e is AllocationCapture.ProfileException))
+                    {
+                        // Explicit flush callers still see the error. The profile writer
+                        // already reported it, so only annotate affected incident windows.
+                    }
+                    if (_writerFailed)
+                        throw new IOException("Recording data is incomplete.");
+                    string result = incident.Save(owner.OutputFolder, end, store.Snapshot(), Capture.FailedWindows());
+                    status = $"Incident saved locally in Logs/Exports/{result}";
+                }
+                catch (Exception ex)
+                {
+                    status = $"Incident export failed. {ex.Message}";
+                    owner.QueueReport(status);
+                }
+                return status;
+            });
+            _ = _export.ContinueWith(done =>
+            {
+                if (!owner._dispatcher.HasShutdownStarted)
+                    owner._dispatcher.BeginInvoke(() =>
+                    {
+                        if (owner._session == this && _export == done)
+                        {
+                            owner.IncidentStatus = done.Result;
+                            owner.CanMark = owner.IsRecording;
+                        }
+                    });
+            }, TaskScheduler.Default);
+        }
+
         private void Tick(object? state)
         {
             lock (_gate)
             {
-                if (_stopped != null)
+                if (_stopped != null || _writerFailed)
                     return;
+                if (_incident is { } pending && owner._clock.GetUtcNow().UtcDateTime >= pending.End)
+                    BeginExport(pending.End, FlushAsync());
                 _ticks++;
                 _wake.Writer.TryWrite(true);
             }
@@ -524,6 +615,9 @@ public sealed class PerformanceLog : Bindable
             finally
             {
                 await Capture.Close().ConfigureAwait(false);
+                lock (_gate)
+                    BeginExport(_stopped?.End.Utc ?? owner._clock.GetUtcNow().UtcDateTime, Task.CompletedTask);
+                await _export.ConfigureAwait(false);
                 store.Finish(!_writerFailed && Capture.LastError == null);
                 store.CheckCapacity();
             }

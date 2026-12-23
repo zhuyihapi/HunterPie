@@ -123,6 +123,10 @@
             </StackPanel.Resources>
             <DockPanel Margin="6,4" Visibility="{Binding IsRecording, Converter={StaticResource ShowWhenTrue}}">
                 <TextBlock Text="{Binding Elapsed}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <buttons:Button Click="MarkIncident" Padding="8,3" Margin="0,0,4,0" IsEnabled="{Binding CanMark}"
+                                ToolTip="Save the previous 10 minutes and next 30 seconds locally">
+                    <TextBlock Text="Mark incident"/>
+                </buttons:Button>
                 <buttons:Button Click="ProfileAllocations" Padding="8,3"
                                 ToolTip="Start or renew allocation profiling for 10 minutes">
                     <TextBlock Text="{Binding ProfileAction}"/>
@@ -135,6 +139,7 @@
                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                            ToolTip="{x:Static diagnostics:PerformanceLog.Folder}"/>
             </DockPanel>
+            <TextBlock Text="{Binding IncidentStatus}" TextWrapping="Wrap"/>
             <TextBlock Text="{Binding ProfileError}" TextWrapping="Wrap">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">

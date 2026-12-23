@@ -27,7 +27,7 @@ try {
         $stage = Join-Path $root $variant
         $zip = Join-Path $root "$name.zip"
         New-Item -ItemType Directory -Path $stage | Out-Null
-        & $dotnet publish HunterPie/HunterPie.csproj -c Release -r win-x64 --self-contained ($standalone.ToString().ToLowerInvariant()) -p:UseAppHost=true "-p:SolutionDir=$pwd\" -p:DebugType=None -p:DebugSymbols=false -o $stage
+        & $dotnet publish HunterPie/HunterPie.csproj -c Release -r win-x64 --self-contained ($standalone.ToString().ToLowerInvariant()) "-p:SourceRevisionId=$sha" -p:UseAppHost=true "-p:SolutionDir=$pwd\" -p:DebugType=None -p:DebugSymbols=false -o $stage
         if ($LASTEXITCODE) { throw 'dotnet publish failed.' }
         $languages = New-Item -ItemType Directory "$stage\Languages" -Force
         Copy-Item Localization/localization/*.xml -Destination $languages.FullName
