@@ -25,10 +25,16 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
     private bool _closed;
     internal const int MaxWriters = 3;
     private Window? _window;
+    private readonly record struct Batch(DateTime Utc, string Game, string? Transition,
+        AllocationSampler.Snapshot? Samples, long Merged, long MissedRenewals, bool Flush, TaskCompletionSource? Ack);
+
     private sealed class Window(string file)
     {
         public string File { get; } = file;
-        public Channel<string> Rows { get; } = Channel.CreateBounded<string>(8);
+        public Channel<Batch> Rows { get; } = Channel.CreateBounded<Batch>(8);
+        public long Merged, MissedRenewals;
+        public TaskCompletionSource? PendingFlush;
+        public Task Writer = Task.CompletedTask;
         public bool Failed { get; set; }
     }
 
@@ -40,6 +46,7 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
         if (window.Failed)
             return;
         window.Failed = true;
+        window.PendingFlush?.TrySetException(new IOException(reason));
         if (_window == window)
             Release();
         LastError = $"Allocation capture failed. {Path.GetFileName(window.File)}: {reason}";
@@ -90,7 +97,8 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
                 _expiry = clock.CreateTimer(Expire, null, Duration, Timeout.InfiniteTimeSpan);
                 Scannable.MeasureAllocations = true;
                 Mark("start");
-                _writers.Add(Task.Run(() => WriteAsync(window)));
+                window.Writer = Task.Run(() => WriteAsync(window));
+                _writers.Add(window.Writer);
             }
             catch (Exception ex) when (_window != null)
             {
@@ -115,26 +123,57 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
         }
     }
 
-    private void Mark(string kind) =>
-        Enqueue($"{clock.GetUtcNow().UtcDateTime:O},{game()},{kind},,{Environment.NewLine}");
-
-    private void Enqueue(string text)
+    // One producer at a time under _gate. Leave room for renewals, a forced
+    // flush and the terminal boundary, even if the file cannot be opened yet.
+    private void Mark(string kind)
     {
-        if (!_window!.Rows.Writer.TryWrite(text))
-            Fail(_window, "Allocation output fell behind. The capture is incomplete.");
+        if (kind == "renew" && _window!.Rows.Reader.Count >= 6)
+        {
+            _window.MissedRenewals++;
+            return;
+        }
+        Enqueue(kind, true);
     }
 
-    public void Collect()
+    private void Enqueue(string? transition, bool flush, TaskCompletionSource? ack = null)
+    {
+        Window window = _window!;
+        var batch = new Batch(clock.GetUtcNow().UtcDateTime, game(), transition,
+            transition == "start" ? null : _sampler!.Take(), window.Merged, window.MissedRenewals, flush, ack);
+        window.Merged = window.MissedRenewals = 0;
+        if (!window.Rows.Writer.TryWrite(batch))
+            Fail(window, "Allocation output fell behind. The capture is incomplete.");
+    }
+
+    public Task Collect(bool flush, bool force)
     {
         lock (_gate)
         {
-            if (_sampler == null)
-                return;
+            if (!force)
+            {
+                // Retain counts in the bounded live table under backpressure.
+                if (_window != null)
+                {
+                    if (_window.Rows.Reader.Count < 4)
+                        Enqueue(null, flush);
+                    else
+                        _window.Merged++;
+                }
+                return Task.CompletedTask;
+            }
 
-            using var buffer = new StringWriter();
-            _sampler.Take(clock.GetUtcNow().UtcDateTime.ToString("O"), game(), buffer);
-            if (buffer.GetStringBuilder().Length > 0)
-                Enqueue(buffer.ToString());
+            var pending = new List<Task>(MaxWriters);
+            foreach (Task writer in _writers)
+                if (writer != _window?.Writer)
+                    pending.Add(writer);
+            if (_window is { } window)
+            {
+                var ack = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                window.PendingFlush = ack;
+                pending.Add(ack.Task);
+                Enqueue(null, true, ack);
+            }
+            return Task.WhenAll(pending);
         }
     }
 
@@ -147,9 +186,7 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
 
             _sampler.Freeze();
             Scannable.MeasureAllocations = false;
-            Collect();
-            if (_window != null)
-                Mark(reason);
+            Mark(reason);
             Release();
         }
     }
@@ -182,10 +219,19 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
             Directory.CreateDirectory(PerformanceLog.Folder);
             using var writer = open(window.File);
             writer.WriteLine("utc,game,event,type,samples");
-            await foreach (string text in window.Rows.Reader.ReadAllAsync().ConfigureAwait(false))
+            await foreach (Batch batch in window.Rows.Reader.ReadAllAsync().ConfigureAwait(false))
             {
-                writer.Write(text);
-                writer.Flush();
+                string utc = batch.Utc.ToString("O");
+                batch.Samples?.Write(utc, batch.Game, writer);
+                if (batch.Merged > 0)
+                    writer.WriteLine($"{utc},{batch.Game},sample_merge,,{batch.Merged}");
+                if (batch.MissedRenewals > 0)
+                    writer.WriteLine($"{utc},{batch.Game},renew_loss,,{batch.MissedRenewals}");
+                if (batch.Transition != null)
+                    writer.Write($"{utc},{batch.Game},{batch.Transition},,{Environment.NewLine}");
+                if (batch.Flush)
+                    writer.Flush();
+                batch.Ack?.TrySetResult();
             }
         }
         catch (Exception ex)

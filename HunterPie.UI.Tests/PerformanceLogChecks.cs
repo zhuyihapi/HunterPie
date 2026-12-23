@@ -22,7 +22,7 @@ internal static partial class Program
 {
     private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);
 
-    // Drive the real PeriodicTimer without relying on a particular disk speed.
+    // Drive the recording timer without relying on a particular disk speed.
     private sealed class RecordingClock : TimeProvider, ITimer
     {
         private Action _tick;
