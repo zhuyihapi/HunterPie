@@ -8,7 +8,8 @@ internal sealed class MonsterDiscoveryBatch<T>(
     Dictionary<nint, T> tracked,
     Func<T, MHWildsMonsterBasicData> identity,
     Action<nint> remove,
-    Action<nint, MHWildsMonsterBasicData> add)
+    Action<nint, MHWildsMonsterBasicData> add,
+    Action<T, nint>? retained = null)
 {
     private readonly HashSet<nint> _recheck = new();
     private readonly HashSet<nint> _removed = new();
@@ -20,8 +21,11 @@ internal sealed class MonsterDiscoveryBatch<T>(
         _recheck.UnionWith(tracked.Keys);
     }
 
-    public void Begin(nint[]? addresses)
+    public WildsStage? Stage { get; private set; }
+
+    public void Begin(nint[]? addresses, WildsStage? stage = null)
     {
+        Stage = stage;
         _removed.Clear();
         _observed.Clear();
         if (addresses == null)
@@ -44,9 +48,18 @@ internal sealed class MonsterDiscoveryBatch<T>(
     public void Observe(nint address, MHWildsMonsterBasicData data)
     {
         if (data is { IsEnabled: 1, Category: 0 })
+        {
             _observed[address] = data;
+            if (Stage != null)
+                WildsTrace.Current?.Candidate(Stage, address, WildsReason.Accepted, data.Id);
+        }
         else
+        {
+            if (Stage != null)
+                WildsTrace.Current?.Candidate(Stage, address,
+                    data.IsEnabled != 1 ? WildsReason.Disabled : WildsReason.WrongCategory, data.Id);
             Reject(address);
+        }
     }
 
     public void Publish()
@@ -65,6 +78,7 @@ internal sealed class MonsterDiscoveryBatch<T>(
                 if (old.Id == data.Id && old.RoleId == data.RoleId && old.LegendaryId == data.LegendaryId)
                 {
                     _recheck.Remove(address);
+                    retained?.Invoke(current, address);
                     continue;
                 }
 

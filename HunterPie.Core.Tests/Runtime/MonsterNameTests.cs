@@ -11,7 +11,7 @@ namespace HunterPie.Core.Tests.Runtime;
 [TestClass]
 public class MonsterNameTests
 {
-    private sealed class Catalog : ILocalizationRepository, IScopedLocalizationRepository
+    internal sealed class Catalog : ILocalizationRepository, IScopedLocalizationRepository
     {
         private readonly XmlDocument _document = new();
 

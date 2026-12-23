@@ -19,6 +19,7 @@ using HunterPie.Integrations.Datasources.MonsterHunterWilds.Definitions.Monster;
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Crypto;
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Enemy.Data;
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Utils;
+using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Game;
 using System.Collections.Immutable;
 
 namespace HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Enemy;
@@ -194,6 +195,19 @@ public sealed class MHWildsMonster : CommonMonster
         ) ?? MonsterRepository.UnknownDefinition;
     }
 
+    internal WildsEntity? TraceEntity
+    {
+        get => Volatile.Read(ref field);
+        private set => Volatile.Write(ref field, value);
+    }
+
+    internal void BindTrace(WildsStage stage, nint address, bool retained)
+    {
+        var entity = new WildsEntity(stage, Id);
+        WildsTrace.Current?.Publish(entity, address, retained);
+        TraceEntity = entity;
+    }
+
     [ScannableMethod]
     internal async Task GetTargetKey()
     {
@@ -220,7 +234,9 @@ public sealed class MHWildsMonster : CommonMonster
         );
 
         MaxHealth = await _cryptoService.DecryptFloatAsync(encryptedMaxHealth);
-        Health = await _cryptoService.DecryptFloatAsync(encryptedHealth);
+        float current = await _cryptoService.DecryptFloatAsync(encryptedHealth);
+        WildsTrace.Current?.Health(TraceEntity, current, MaxHealth);
+        Health = current;
     }
 
     [ScannableMethod]
@@ -274,17 +290,24 @@ public sealed class MHWildsMonster : CommonMonster
             offsets: AddressMap.GetOffsets("Monster::AI")
         );
 
-        switch (ai.CurrentActionId)
+        ApplyAction(ai.CurrentActionId);
+    }
+
+    internal void ApplyAction(int actionId)
+    {
+        switch (actionId)
         {
             case 0:
-                _logger.Debug($"Killed monster {Name} [{_address:X08}]");
+                _logger.Debug($"Killed monster ID {Id}");
                 _isDeadOrCaptured = true;
+                WildsTrace.Current?.Terminal(TraceEntity, false, _isInitialized);
                 this.Dispatch(_onDeath);
                 break;
 
             case 10:
-                _logger.Debug($"Captured monster {Name} [{_address:X08}]");
+                _logger.Debug($"Captured monster ID {Id}");
                 _isDeadOrCaptured = true;
+                WildsTrace.Current?.Terminal(TraceEntity, true, _isInitialized);
                 this.Dispatch(_onCapture);
                 break;
         }
@@ -363,6 +386,7 @@ public sealed class MHWildsMonster : CommonMonster
             (false, 0) => Target.None,
             (false, _) => Target.Another
         };
+        WildsTrace.Current?.TargetState(TraceEntity, Target, adapted: false);
     }
 
     [ScannableMethod]
@@ -485,8 +509,9 @@ public sealed class MHWildsMonster : CommonMonster
         if (_isInitialized)
             return Task.CompletedTask;
 
-        _logger.Debug($"Initialized {Name} at address {_address:X} with id: {Id} and target key {_targetKey}");
+        _logger.Debug($"Initialized monster ID {Id}");
         _isInitialized = true;
+        WildsTrace.Current?.Observe(TraceEntity, WildsStep.Initialization, WildsReason.Initialized);
 
         this.Dispatch(
             toDispatch: _onWeaknessesChange,
@@ -494,10 +519,15 @@ public sealed class MHWildsMonster : CommonMonster
         );
 
         if (!_isDeadOrCaptured)
+        {
+            WildsTrace.Current?.Spawn(TraceEntity, false);
             this.Dispatch(
                 toDispatch: _onSpawn,
                 data: EventArgs.Empty
             );
+        }
+        else
+            WildsTrace.Current?.Spawn(TraceEntity, true);
 
         return Task.CompletedTask;
     }

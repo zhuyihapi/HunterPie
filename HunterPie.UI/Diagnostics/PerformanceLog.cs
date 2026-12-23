@@ -10,6 +10,8 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Threading.Channels;
+using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Game;
+using HunterPie.UI.Overlay.Views;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -112,6 +114,14 @@ public sealed class PerformanceLog : Bindable
     public void SetGame(GameProcessType? game, IGame? instance = null) =>
         _game = new(game?.ToString() ?? "None", instance);
 
+    private WidgetView? _monsterWidget;
+    public void SetMonsterWidget(WidgetView? view)
+    {
+        _monsterWidget = view;
+        if (IsRecording)
+            _session?.Probe?.Attach(view?.PART_Content, view?.Context);
+    }
+
     public void RecordFrame(TimeSpan time) => _session?.Counters.RecordFrame(time);
 
     public void RecordScan(TimeSpan elapsed) => _session?.Scan(elapsed.TotalMilliseconds);
@@ -169,6 +179,9 @@ public sealed class PerformanceLog : Bindable
         Status = name;
         IsRecording = true;
     }
+
+    internal static string FormatEvent(WildsRow e) =>
+        FormattableString.Invariant($"{e.First:O},{e.Last:O},{e.Stage},{e.Epoch},{e.Entity},{e.MonsterId},{e.Step},{e.Reason},{e.Count}");
 
     /// <summary>Snapshot and flush all recording streams. Requests share a barrier only until its snapshot is taken.</summary>
     public Task FlushAsync()
@@ -312,6 +325,9 @@ public sealed class PerformanceLog : Bindable
         private long _scans, _hits, _misses;
 
         public PerformanceCounters Counters { get; } = new();
+        private readonly WildsTrace _wilds = new(owner._clock);
+        public WildsWidgetProbe? Probe { get; private set; }
+
         // The wake-up contains no data. A stalled writer leaves one pending
         // wake-up and one live interval, never a queue of formatted snapshots.
         private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(1);
@@ -360,6 +376,10 @@ public sealed class PerformanceLog : Bindable
         {
             store.WakeOnFailure = () => _wake.Writer.TryWrite(true);
             _timer = owner._clock.CreateTimer(Tick, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+            _wilds.Start();
+            Probe = new WildsWidgetProbe(_wilds, () => (owner._game.Instance as MHWildsGame)?.TraceStage);
+            Probe.Attach(owner._monsterWidget?.PART_Content, owner._monsterWidget?.Context);
+            Probe.Refresh();
             Scannable.Measured += Counters.RecordMethod;
             _heartbeat.Interval = TimeSpan.FromMilliseconds(100);
             _heartbeat.Tick += Beat;
@@ -374,6 +394,9 @@ public sealed class PerformanceLog : Bindable
             _heartbeat.Stop();
             _heartbeat.Tick -= Beat;
             Scannable.Measured -= Counters.RecordMethod;
+            Probe?.Attach(null, null);
+            Probe = null;
+            _wilds.Stop();
             Counters.Stop();
             _ = Capture.Close();
             UpdateDisplay();
@@ -403,7 +426,11 @@ public sealed class PerformanceLog : Bindable
         private void Beat(object? sender, EventArgs e)
         {
             if ((long)owner._clock.GetElapsedTime(_start.Timestamp).TotalSeconds != _displaySecond)
+            {
                 UpdateDisplay();
+                if (owner._game.Instance is MHWildsGame)
+                    Probe?.Refresh();
+            }
             lock (_gate)
             {
                 _lag = Math.Max(_lag, Delay());
@@ -534,6 +561,9 @@ public sealed class PerformanceLog : Bindable
             using var process = Process.GetCurrentProcess();
             using var writer = store.Open(path);
             using var details = store.Open(Path.ChangeExtension(path, "scans.csv"));
+            // RecordingStore creates a file only on the first header write.
+            using var events = store.Open(Path.ChangeExtension(path, "events.csv"));
+            bool eventHeader = false;
             writer.WriteLine("utc,game,render_mode,wpf_tier,interval_ms,cpu_pct,working_set_mib,private_mib,allocated_mib,gc_pause_ms,ui_delay_max_ms,scan_count,scan_avg_ms,scan_max_ms,settings_hits,settings_misses,settings_max_ms,monster_count,party_size," + PerformanceCounters.Columns + ",coalesced_ticks");
             details.WriteLine(PerformanceCounters.MethodColumns);
             writer.Flush();
@@ -557,11 +587,23 @@ public sealed class PerformanceLog : Bindable
                 // Snapshot every stream before doing I/O. Measurements arriving
                 // during a slow write belong to the next (possibly final) row.
                 Task allocations = Capture.Collect(flush, interval.Flush != null);
+                var observations = _wilds.Take(interval.Final || interval.Flush != null);
                 string extra = Counters.Take(timestamp, game.Name, details);
+                if (observations != null)
+                {
+                    if (!eventHeader)
+                    {
+                        events.WriteLine("utc,last_utc,stage,stage_epoch,entity,monster_id,step,reason,count");
+                        eventHeader = true;
+                    }
+                    foreach (var e in observations)
+                        events.WriteLine(FormatEvent(e));
+                }
                 string row = FormattableString.Invariant($"{timestamp},{game.Name},{_mode},{_tier},{ms:F1},{percent:F2},{process.WorkingSet64 / mib:F2},{process.PrivateMemorySize64 / mib:F2},{(end.Allocated - start.Allocated) / mib:F2},{(end.Paused - start.Paused).TotalMilliseconds:F2},{interval.Summary},{game.Monsters},{game.PartySize},{extra},{Math.Max(0, interval.Ticks - 1)}");
                 writer.WriteLine(row);
                 if (flush)
                 {
+                    events.Flush();
                     details.Flush();
                     writer.Flush();
                     lastFlush = end.Timestamp;

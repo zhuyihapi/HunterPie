@@ -14,6 +14,8 @@ internal static partial class Program
         var folder = Directory.CreateTempSubdirectory("hp-recording-");
         try
         {
+            CheckWildsWidgetVisibility();
+            CheckWildsRecording(folder.CreateSubdirectory("wilds").FullName);
             CheckRotation(folder.CreateSubdirectory("rotation").FullName);
             CheckUtf8Boundary(folder.CreateSubdirectory("utf8").FullName);
             CheckFullRecording(folder.CreateSubdirectory("active").FullName);

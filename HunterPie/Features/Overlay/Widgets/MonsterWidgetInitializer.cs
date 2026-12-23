@@ -62,12 +62,15 @@ internal class MonsterWidgetInitializer(IOverlay overlay) : IWidgetInitializer
         );
 
         _view = _overlay.Register(viewModel);
+        if (context.Process.Type == GameProcessType.MonsterHunterWilds)
+            HunterPie.UI.Diagnostics.PerformanceLog.Current.SetMonsterWidget(_view);
 
         return Task.CompletedTask;
     }
 
     public void Unload()
     {
+        HunterPie.UI.Diagnostics.PerformanceLog.Current.SetMonsterWidget(null);
         _overlay.Unregister(_view);
         _handler?.UnhookEvents();
         _handler = null;

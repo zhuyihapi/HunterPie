@@ -47,6 +47,8 @@ public sealed class MHWildsGame : CommonGame
     private readonly MonsterDiscoveryBatch<MHWildsMonster> _batch;
     private MonsterCandidateCache _candidates = new();
     private int _resetCandidates;
+    private volatile WildsStage _stage = new(-1);
+    internal WildsStage TraceStage => _stage;
     private readonly Dictionary<nint, MHWildsMonster> _monsters = new(3);
     public override IReadOnlyCollection<IMonster> Monsters => _monsters.Values;
 
@@ -133,15 +135,17 @@ public sealed class MHWildsGame : CommonGame
             cryptoService: _cryptoService,
             localizationRepository: _localizationRepository
         );
-        _batch = new(_monsters, static monster => monster.BasicData, HandleMonsterDespawn, HandleMonsterSpawn);
+        _batch = new(_monsters, static monster => monster.BasicData, HandleMonsterDespawn, HandleMonsterSpawn, HandleMonsterRetained);
         AsyncDelegate discover = GetMonstersAsync;
         _discovery = new MonsterDiscoveryScheduler(
             () => RunMeasuredAsync(discover, nameof(MHWildsGame) + "." + nameof(GetMonstersAsync)),
             _batch.Publish, TimeProvider.System);
         _player.OnStageUpdate += (_, _) =>
         {
+            _stage = new WildsStage(_player.StageId);
             Interlocked.Exchange(ref _resetCandidates, 1);
             _discovery.Invalidate();
+            WildsTrace.Current?.Enter(_stage);
             _stopwatch.Restart();
             _timeElapsed = 0;
             _monsterTargetKeyManager.ClearMonsters();
@@ -168,6 +172,7 @@ public sealed class MHWildsGame : CommonGame
 
     private async Task GetMonstersAsync()
     {
+        WildsStage stage = _stage;
         if (Interlocked.Exchange(ref _resetCandidates, 0) != 0)
         {
             _candidates = new MonsterCandidateCache();
@@ -181,8 +186,8 @@ public sealed class MHWildsGame : CommonGame
         if (_discovery.ShouldStop)
             return;
 
-        nint[]? monsters = await MonsterListSnapshot.ReadAsync(Memory, monsterArrayPointer);
-        _batch.Begin(monsters);
+        nint[]? monsters = await MonsterListSnapshot.ReadAsync(Memory, monsterArrayPointer, stage);
+        _batch.Begin(monsters, stage);
         if (monsters == null || _discovery.ShouldStop)
             return;
 
@@ -192,7 +197,12 @@ public sealed class MHWildsGame : CommonGame
             if (_discovery.ShouldStop)
                 return;
 
-            if (address.IsNullPointer() || !_batch.NeedsIdentity(address) || !_candidates.ShouldCheck(address))
+            if (address.IsNullPointer())
+            {
+                WildsTrace.Current?.Candidate(stage, address, WildsReason.NullEntry);
+                continue;
+            }
+            if (!_batch.NeedsIdentity(address) || !_candidates.ShouldCheck(address))
                 continue;
 
             // Most candidates are not monsters. Reject them before requesting basic data.
@@ -205,6 +215,8 @@ public sealed class MHWildsGame : CommonGame
 
             if (magic != 0x6D0045)
             {
+                WildsTrace.Current?.Candidate(stage, address,
+                    magic == 0 ? WildsReason.MagicUnavailable : WildsReason.WrongMagic);
                 // A zero can mean an incomplete read or an object still initializing.
                 if (magic != 0)
                 {
@@ -219,11 +231,17 @@ public sealed class MHWildsGame : CommonGame
                 offsets: AddressMap.GetOffsets("Monster::BasicData")
             );
             if (basic == 0 || _discovery.ShouldStop)
+            {
+                if (basic == 0)
+                    WildsTrace.Current?.Candidate(stage, address, WildsReason.MissingBasicData);
                 continue;
+            }
 
             var data = await Memory.TryReadArrayAsync<MHWildsMonsterBasicData>(basic, 1);
             if (data is [var valid])
                 _batch.Observe(address, valid);
+            else
+                WildsTrace.Current?.Candidate(stage, address, WildsReason.BasicReadFailed);
         }
     }
 
@@ -395,6 +413,9 @@ public sealed class MHWildsGame : CommonGame
         }
     }
 
+    private void HandleMonsterRetained(MHWildsMonster monster, nint address) =>
+        monster.BindTrace(_batch.Stage!, address, retained: true);
+
     private void HandleMonsterSpawn(
         nint address,
         MHWildsMonsterBasicData data)
@@ -410,6 +431,7 @@ public sealed class MHWildsGame : CommonGame
         );
 
         _monsters[address] = monster;
+        monster.BindTrace(_batch.Stage!, address, retained: false);
 
         this.Dispatch(
             toDispatch: _onMonsterSpawn,
@@ -423,6 +445,7 @@ public sealed class MHWildsGame : CommonGame
             return;
 
         _monsters.Remove(address);
+        WildsTrace.Current?.Observe(monster.TraceEntity, WildsStep.Publication, WildsReason.Removed);
 
         this.Dispatch(
             toDispatch: _onMonsterDespawn,
