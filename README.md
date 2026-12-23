@@ -39,7 +39,21 @@ On startup HunterPie copies missing settings from the folder containing `HunterP
 
 Debug is off by default. In Settings, select **Debug** to record and **Logs** to open the local `PerformanceLogs` folder. **Stop** detaches the recording sources immediately. While the last interval is being saved, selecting **Debug** queues one restart. **Cancel restart** withdraws it.
 
-On exit or restart, HunterPie waits up to three seconds for the summary, scanner and allocation CSVs to close. A write failure or timeout can leave incomplete files. A failed recording cancels any queued restart. Hover over **Retry Debug** for the affected filename and error, then click to start a new recording. HunterPie also tries to record the error in `HunterPie_Log.txt`, allowing up to 100 ms extra on exit because the same drive may be unavailable.
+While recording, Settings shows elapsed time and the output folder. Select **Profile allocations** for a 10-minute capture. **Renew** resets the countdown to 10 minutes in the same window. **End profile** or expiry detaches the listener and keeps Debug running. Starting again creates a new numbered file. Changing quests preserves the recording and countdown. **Stop** ends both. Profiling never starts automatically, including after a restart.
+
+All files share the session filename stem. Times are UTC. Each summary or method timestamp marks the end of a reporting interval, normally about one second, with a final interval at Stop.
+
+| Local file | Measurements |
+| --- | --- |
+| `*.csv` (summary) | Ordinary Debug includes CPU, memory, GC, UI and scan timing. `allocated_mib` is the process-wide allocated-byte delta in MiB, available even without profiling. |
+| `*.scans.csv` | Calls, asynchronous returns, failures and elapsed timings remain active throughout Debug. Only calls starting during profiling read the current thread’s allocated bytes before and after the scanner returns its task. This excludes asynchronous continuations. A synchronous throw has no byte measurement. Rows count calls when they complete, possibly after expiry. `sync_alloc_calls` counts measured calls in each row. `sync_alloc_bytes` is their sum, blank when none were measured and 0 for measured zero. |
+| `*.allocations-001.csv`, `-002`, … | Profiling only. The `event` column records `start`, any `renew`, then `expired`, `disable` or `stop`, even for empty captures. Each `sample` row counts runtime allocation ticks by type across the process, including asynchronous work. The timestamp is the drain time. These counts estimate activity and do not measure bytes or exact object counts. |
+
+Up to three allocation files can be active or finishing at once. If all three writers are busy, Settings asks you to retry once a file closes. Debug continues recording while you wait.
+
+An allocation output failure or full buffer ends that capture and shows a warning in Settings. HunterPie also tries to log the affected filename, including during shutdown. If the ordinary logger stalls, one report can be in progress and one pending. Further failures replace the pending report with the latest filename and a count of suppressed reports. Its file may be incomplete. Ordinary Debug can continue and you can start another capture.
+
+On exit or restart, HunterPie waits up to three seconds for the summary, scanner and any allocation CSVs to close. A write failure or timeout can leave incomplete files. A failed recording cancels any queued restart. Hover over **Retry Debug** for the affected filename and error, then click to start a new recording. HunterPie also tries to record the error in `HunterPie_Log.txt`, allowing up to 100 ms extra on exit because the same drive may be unavailable.
 
 ## Tests and coverage
 

@@ -15,8 +15,8 @@ internal sealed class PerformanceCounters
 {
     private sealed class Totals
     {
-        public int Count, Pending, Failed;
-        public long Bytes;
+        public int Count, Pending, Failed, Measured;
+        public long? Bytes;
         public double Total, Max;
     }
 
@@ -36,7 +36,7 @@ internal sealed class PerformanceCounters
     private double _frameMs, _frameMax;
 
     public const string Columns = "gc0,gc1,gc2,config_writes,dispatcher_ms,overlay_intervals,overlay_avg_ms,overlay_max_ms";
-    public const string MethodColumns = "utc,game,method,calls,async_returns,failures,total_ms,avg_ms,max_ms,sync_alloc_bytes";
+    public const string MethodColumns = "utc,game,method,calls,async_returns,failures,total_ms,avg_ms,max_ms,sync_alloc_bytes,sync_alloc_calls";
 
     public void Stop()
     {
@@ -60,7 +60,11 @@ internal sealed class PerformanceCounters
             totals.Count++;
             totals.Total += sample.Elapsed.TotalMilliseconds;
             totals.Max = Math.Max(totals.Max, sample.Elapsed.TotalMilliseconds);
-            totals.Bytes += sample.SynchronousBytes;
+            if (sample.SynchronousBytes is long bytes)
+            {
+                totals.Measured++;
+                totals.Bytes = (totals.Bytes ?? 0) + bytes;
+            }
             if (sample.Pending)
                 totals.Pending++;
             if (sample.Failed)
@@ -110,9 +114,10 @@ internal sealed class PerformanceCounters
             {
                 if (m.Count == 0)
                     continue;
-                details.WriteLine(FormattableString.Invariant($"{timestamp},{game},{name},{m.Count},{m.Pending},{m.Failed},{m.Total:F3},{m.Total / m.Count:F3},{m.Max:F3},{m.Bytes}"));
-                m.Count = m.Pending = m.Failed = 0;
-                m.Total = m.Max = m.Bytes = 0;
+                details.WriteLine(FormattableString.Invariant($"{timestamp},{game},{name},{m.Count},{m.Pending},{m.Failed},{m.Total:F3},{m.Total / m.Count:F3},{m.Max:F3},{m.Bytes},{m.Measured}"));
+                m.Count = m.Pending = m.Failed = m.Measured = 0;
+                m.Total = m.Max = 0;
+                m.Bytes = null;
             }
 
             Counts end = _stopped ?? Counts.Read();

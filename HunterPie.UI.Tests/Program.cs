@@ -210,6 +210,7 @@ internal static partial class Program
         log.RecordFrame(TimeSpan.FromMilliseconds(10));
         log.RecordFrame(TimeSpan.FromMilliseconds(10));
         log.RecordFrame(TimeSpan.FromMilliseconds(26));
+        log.Profile(true);
         Thread.Sleep(260);
         for (int i = 0; i < 300; i++)
             GC.KeepAlive(new byte[30000]);
@@ -226,14 +227,19 @@ internal static partial class Program
         Check(values[14] == "1" && values[15] == "1" && values[16] == "10.000", "settings metrics");
         Check(values[24] == "1" && values[25] == "16.00" && values[26] == "16.00", "deduplicate overlay frames");
         Check(File.ReadAllLines(Path.ChangeExtension(path, "scans.csv"))[0].Contains("sync_alloc_bytes"), "scanner CSV");
-        Check(Array.Exists(File.ReadAllLines(Path.ChangeExtension(path, "allocations.csv")),
+        Check(Array.Exists(File.ReadAllLines(Path.ChangeExtension(path, "allocations-001.csv")),
             line => line.Contains("System.Byte[]")), "runtime allocation sampling");
         CheckImmediateStop();
+        CheckProfiling();
+        CheckProfileFailure();
+        CheckBlockedAllocationWriters();
+        CheckBlockedReporter();
         CheckRestartDuringWrite();
         CheckWriteFailure(failOnOpen: true);
         CheckWriteFailure(failOnOpen: false);
         CheckWriteFailure(failOnOpen: false, queueRestart: true);
         CheckExitTimeout();
+        CheckProfileFailureOnRestart();
         CheckRecordingAtShutdown();
     }
 

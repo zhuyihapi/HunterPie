@@ -49,6 +49,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="48"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Border Grid.Row="0"
@@ -115,7 +116,41 @@
             </Grid>
         </Border>
 
-        <TabControl Grid.Row="1"
+        <StackPanel Grid.Row="1" DataContext="{x:Static diagnostics:PerformanceLog.Current}"
+                    TextElement.Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}">
+            <StackPanel.Resources>
+                <BooleanToVisibilityConverter x:Key="ShowWhenTrue"/>
+            </StackPanel.Resources>
+            <DockPanel Margin="6,4" Visibility="{Binding IsRecording, Converter={StaticResource ShowWhenTrue}}">
+                <TextBlock Text="{Binding Elapsed}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <buttons:Button Click="ProfileAllocations" Padding="8,3"
+                                ToolTip="Start or renew allocation profiling for 10 minutes">
+                    <TextBlock Text="{Binding ProfileAction}"/>
+                </buttons:Button>
+                <buttons:Button Click="DisableAllocations" Padding="8,3" Margin="4,0,0,0"
+                                Visibility="{Binding IsProfiling, Converter={StaticResource ShowWhenTrue}}">
+                    <TextBlock Text="End profile"/>
+                </buttons:Button>
+                <TextBlock Text="{x:Static diagnostics:PerformanceLog.Folder}" Margin="10,0,0,0"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           ToolTip="{x:Static diagnostics:PerformanceLog.Folder}"/>
+            </DockPanel>
+            <TextBlock Text="{Binding ProfileError}" TextWrapping="Wrap">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                            <Trigger Property="Text" Value="">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <TextBlock Text="{Binding Status}" TextWrapping="Wrap"
+                       Visibility="{Binding HasError, Converter={StaticResource ShowWhenTrue}}"/>
+        </StackPanel>
+
+        <TabControl Grid.Row="2"
                     d:ItemsSource="{d:SampleData ItemCount=5}"
                     ItemsSource="{Binding Categories, Mode=OneWay}"
                     ContentTemplate="{StaticResource PanelTemplate}"
