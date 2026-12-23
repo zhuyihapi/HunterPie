@@ -51,7 +51,15 @@ internal sealed class WildsTrace(TimeProvider clock)
     private readonly ConditionalWeakTable<WildsEntity, Identity> _entities = new();
     private long _epoch, _key;
     private WildsStage? _pass;
-    private readonly Dictionary<nint, long> _candidates = new();
+    private sealed class Slot(long key)
+    {
+        public long Key { get; } = key;
+        public WildsReason? Reason;
+        public int? Id;
+        public WildsRow? Pending;
+    }
+
+    private readonly Dictionary<nint, Slot> _candidates = new();
     private readonly HashSet<nint> _present = new();
     private readonly Dictionary<(long Epoch, long Key, WildsStep Step), int> _last = new();
     private List<WildsRow> _rows = new();
@@ -71,7 +79,7 @@ internal sealed class WildsTrace(TimeProvider clock)
         lock (_gate)
         {
             _stopped = true;
-            _candidates.Clear();
+            ResetCandidates();
             _present.Clear();
         }
     }
@@ -80,7 +88,11 @@ internal sealed class WildsTrace(TimeProvider clock)
     {
         lock (_gate)
             if (!_stopped)
+            {
+                if (_pass != stage)
+                    ResetCandidates();
                 Epoch(stage);
+            }
     }
 
     private Identity Epoch(WildsStage stage)
@@ -100,7 +112,7 @@ internal sealed class WildsTrace(TimeProvider clock)
             if (_stopped)
                 return;
             if (_pass != stage)
-                _candidates.Clear();
+                ResetCandidates();
             _pass = stage;
             if (entries != null)
             {
@@ -110,7 +122,10 @@ internal sealed class WildsTrace(TimeProvider clock)
                 _present.UnionWith(entries);
                 foreach (var address in _candidates.Keys)
                     if (!_present.Contains(address))
+                    {
+                        Drain(_candidates[address]);
                         _candidates.Remove(address);
+                    }
             }
             Append(stage.Id, Epoch(stage).Key, 0, null, WildsStep.Snapshot, entries switch
             {
@@ -127,16 +142,30 @@ internal sealed class WildsTrace(TimeProvider clock)
         {
             if (_stopped)
                 return;
-            if (!_candidates.TryGetValue(address, out long key))
+            if (!_candidates.TryGetValue(address, out var slot))
             {
                 if (_candidates.Count >= 700)
                 {
                     Lose(clock.GetUtcNow().UtcDateTime);
                     return;
                 }
-                _candidates.Add(address, key = ++_key);
+                _candidates.Add(address, slot = new(++_key));
             }
-            Append(stage.Id, Epoch(stage).Key, key, id, WildsStep.Candidate, reason);
+            long epoch = Epoch(stage).Key;
+            // Keep grouping into the first row until it has been delivered.
+            // Thereafter retain only one range per slot across timer ticks.
+            if (reason != WildsReason.Accepted && slot.Reason == reason && slot.Id == id &&
+                !_last.ContainsKey((epoch, slot.Key, WildsStep.Candidate)))
+            {
+                var now = clock.GetUtcNow().UtcDateTime;
+                slot.Pending = slot.Pending is { } row
+                    ? row with { Last = now, Count = row.Count + 1 }
+                    : new(now, now, stage.Id, epoch, slot.Key, id, WildsStep.Candidate, reason, 1);
+                return;
+            }
+            Drain(slot);
+            slot.Reason = Append(stage.Id, epoch, slot.Key, id, WildsStep.Candidate, reason) ? reason : null;
+            slot.Id = id;
         }
     }
 
@@ -146,8 +175,11 @@ internal sealed class WildsTrace(TimeProvider clock)
         {
             if (_stopped)
                 return;
-            if (_candidates.Remove(address, out long key))
-                _entities.TryAdd(entity, new(key));
+            if (_candidates.Remove(address, out var slot))
+            {
+                Drain(slot);
+                _entities.TryAdd(entity, new(slot.Key));
+            }
             Observe(entity, WildsStep.Publication, retained ? WildsReason.Retained : WildsReason.Published);
         }
     }
@@ -235,10 +267,38 @@ internal sealed class WildsTrace(TimeProvider clock)
         _lastLoss = now;
     }
 
-    public List<WildsRow>? Take()
+    private void ResetCandidates()
+    {
+        foreach (var slot in _candidates.Values)
+            Drain(slot);
+        _candidates.Clear();
+    }
+
+    private void Drain(Slot slot)
+    {
+        if (slot.Pending is not { } row)
+            return;
+        slot.Pending = null;
+        if (_rows.Count < Capacity - Reserved)
+            _rows.Add(row);
+        else
+        {
+            if (_lost == 0 || row.First < _firstLoss)
+                _firstLoss = row.First;
+            if (_lost == 0 || row.Last > _lastLoss)
+                _lastLoss = row.Last;
+            _lost += row.Count;
+        }
+    }
+
+    public List<WildsRow>? Take(bool flush = false)
     {
         lock (_gate)
         {
+            var now = clock.GetUtcNow().UtcDateTime;
+            foreach (var slot in _candidates.Values)
+                if (slot.Pending is { } row && (flush || now - row.First >= TimeSpan.FromMinutes(1)))
+                    Drain(slot);
             if (_rows.Count == 0 && _lost == 0)
                 return null;
             var snapshot = _rows;

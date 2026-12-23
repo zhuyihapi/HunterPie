@@ -180,6 +180,9 @@ public sealed class PerformanceLog : Bindable
         IsRecording = true;
     }
 
+    internal static string FormatEvent(WildsRow e) =>
+        FormattableString.Invariant($"{e.First:O},{e.Last:O},{e.Stage},{e.Epoch},{e.Entity},{e.MonsterId},{e.Step},{e.Reason},{e.Count}");
+
     /// <summary>Snapshot and flush all recording streams. Requests share a barrier only until its snapshot is taken.</summary>
     public Task FlushAsync()
     {
@@ -584,7 +587,7 @@ public sealed class PerformanceLog : Bindable
                 // Snapshot every stream before doing I/O. Measurements arriving
                 // during a slow write belong to the next (possibly final) row.
                 Task allocations = Capture.Collect(flush, interval.Flush != null);
-                var observations = _wilds.Take();
+                var observations = _wilds.Take(interval.Final || interval.Flush != null);
                 string extra = Counters.Take(timestamp, game.Name, details);
                 if (observations != null)
                 {
@@ -594,7 +597,7 @@ public sealed class PerformanceLog : Bindable
                         eventHeader = true;
                     }
                     foreach (var e in observations)
-                        events.WriteLine(FormattableString.Invariant($"{e.First:O},{e.Last:O},{e.Stage},{e.Epoch},{e.Entity},{e.MonsterId},{e.Step},{e.Reason},{e.Count}"));
+                        events.WriteLine(FormatEvent(e));
                 }
                 string row = FormattableString.Invariant($"{timestamp},{game.Name},{_mode},{_tier},{ms:F1},{percent:F2},{process.WorkingSet64 / mib:F2},{process.PrivateMemorySize64 / mib:F2},{(end.Allocated - start.Allocated) / mib:F2},{(end.Paused - start.Paused).TotalMilliseconds:F2},{interval.Summary},{game.Monsters},{game.PartySize},{extra},{Math.Max(0, interval.Ticks - 1)}");
                 writer.WriteLine(row);

@@ -1,4 +1,5 @@
-﻿using HunterPie.Core.Client;
+﻿using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Game;
+using HunterPie.Core.Client;
 using HunterPie.Core.Client.Configuration.Overlay;
 using HunterPie.Core.Game.Entity.Enemy;
 using HunterPie.Core.Game.Enums;
@@ -15,6 +16,7 @@ namespace HunterPie.UI.Overlay.Widgets.Monster.ViewModels;
 
 public class BossMonsterViewModel(MonsterWidgetConfig config) : ViewModel
 {
+    internal virtual WildsEntity TraceEntity => null;
     private readonly ILogger _logger = LoggerFactory.Create();
 
     public MonsterWidgetConfig Config { get; } = config;

@@ -7,12 +7,19 @@ using HunterPie.UI.Overlay.ViewModels;
 using HunterPie.UI.Overlay.Widgets.Monster.ViewModels;
 using System;
 using System.IO;
+using System.Threading.Tasks;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 
 internal static partial class Program
 {
+    private sealed class TraceMonster(MonsterWidgetConfig config, WildsEntity entity) : BossMonsterViewModel(config)
+    {
+        internal override WildsEntity TraceEntity => entity;
+    }
+
     private static void CheckWildsWidgetVisibility()
     {
         var stage = new WildsStage(7);
@@ -34,10 +41,35 @@ internal static partial class Program
             var reasons = trace.Take().Where(e => e.Step == WildsStep.Widget).Select(e => e.Reason);
             Check(reasons.SequenceEqual(new[] { WildsReason.WidgetHidden, WildsReason.WidgetVisible,
                 WildsReason.WidgetDisabled, WildsReason.WidgetVisible }), "initial hidden WPF content, disable and recovery");
-            probe.Attach(null, null);
-            content.Visibility = Visibility.Hidden;
             model.Config.ShowOnlyTarget.Value = true;
+            var monster = new TraceMonster(model.Config, new(stage, 42)) { Health = 100 };
+            model.Monsters.Add(monster);
+            trace.Take();
+            Task.Run(() =>
+            {
+                model.Monster = monster;
+                model.Monster = null;
+                model.Monster = monster;
+            }).WaitAsync(Watchdog).GetAwaiter().GetResult();
+            probe.Attach(null, null);
+            model.Monster = null;
+            var changes = trace.Take().Select(row => row.Reason);
+            Check(changes.SequenceEqual(new[] { WildsReason.Selected, WildsReason.BarVisible,
+                WildsReason.NoSelection, WildsReason.TargetOnly, WildsReason.Selected, WildsReason.BarVisible }),
+                "worker transitions survive immediate detach without a dispatcher tick");
+            content.Visibility = Visibility.Hidden;
+            model.Config.ShowOnlyTarget.Value = false;
             Check(trace.Take() == null, "detached widget no longer observes WPF or settings changes");
+
+            content.Visibility = Visibility.Visible;
+            model.Config.ShowOnlyTarget.Value = true;
+            probe.Attach(content, context);
+            trace.Take();
+            Task.Run(() => model.Monster = monster).WaitAsync(Watchdog).GetAwaiter().GetResult();
+            probe.Attach(null, null);
+            trace.Stop();
+            Check(trace.Take().Select(row => row.Reason).SequenceEqual(new[] { WildsReason.Selected, WildsReason.BarVisible }),
+                "final worker selection survives Stop");
         }
         finally
         {
@@ -46,8 +78,61 @@ internal static partial class Program
         }
     }
 
+    private static void CheckStableCandidates()
+    {
+        var clock = new RecordingClock();
+        var trace = new WildsTrace(clock);
+        var stage = new WildsStage(7);
+        var slots = Enumerable.Range(1, 700).Select(i => (nint)i).ToArray();
+        var rows = new List<WildsRow>();
+        for (int second = 0; second < 120; second++)
+        {
+            for (int pass = 0; pass < 5; pass++)
+            {
+                trace.Snapshot(stage, slots, WildsReason.Empty);
+                foreach (var slot in slots)
+                    trace.Candidate(stage, slot, WildsReason.WrongMagic);
+                clock.Advance(TimeSpan.FromMilliseconds(200));
+            }
+            rows.AddRange(trace.Take() ?? []);
+            if (second == 0 || second == 60)
+                Check(rows.Count(r => r.Reason == WildsReason.WrongMagic) == (second == 0 ? 700 : 1400),
+                    "first observations and periodic summaries arrive promptly");
+        }
+        trace.Candidate(stage, 1, WildsReason.Accepted, 42);
+        var entity = new WildsEntity(stage, 42);
+        trace.Publish(entity, 1, false);
+        trace.Terminal(entity, false, true);
+        rows.AddRange(trace.Take());
+        Check(rows.TakeLast(4).Select(r => r.Reason).SequenceEqual(new[] { WildsReason.WrongMagic,
+            WildsReason.Accepted, WildsReason.Published, WildsReason.Death }) &&
+            rows.TakeLast(4).All(r => r.Entity == 1), "late acceptance drains the same key before publication and death");
+        trace.Snapshot(stage, slots.Skip(2).ToArray(), WildsReason.Empty);
+        var departed = trace.Take();
+        Check(departed.Any(r => r.Entity == 2), "departure drains its slot");
+        rows.AddRange(departed);
+        rows.AddRange(trace.Take(flush: true));
+        var groups = rows.Where(r => r.Reason == WildsReason.WrongMagic).GroupBy(r => r.Entity);
+        Check(groups.Count() == 700 && groups.All(group => group.Sum(r => r.Count) == 600 &&
+            group.First().First == DateTime.UnixEpoch && group.Last().Last == DateTime.UnixEpoch.AddMilliseconds(119800) &&
+            group.All(r => r.Last - r.First == TimeSpan.FromMilliseconds((r.Count - 1) * 200))),
+            "all rejection counts and UTC ranges survive ordinary drains");
+        int bytes = rows.Sum(r => PerformanceLog.FormatEvent(r).Length + 2);
+        Check(bytes < 300000, $"bounded two-minute ASCII CSV replay ({bytes} bytes)");
+        trace.Candidate(stage, 3, WildsReason.WrongMagic);
+        trace.Enter(new(8));
+        Check(trace.Take().First().Entity == 3, "stage change drains pending repeats");
+        trace.Snapshot(stage, slots, WildsReason.Empty);
+        trace.Candidate(stage, 4, WildsReason.Disabled);
+        trace.Take();
+        trace.Candidate(stage, 4, WildsReason.Disabled);
+        trace.Stop();
+        Check(trace.Take().Single().Reason == WildsReason.Disabled, "stop drains pending repeats");
+    }
+
     private static void CheckWildsRecording(string folder)
     {
+        CheckStableCandidates();
         Check(WildsTrace.Current == null, "Wilds trace dormant before Debug");
         var clock = new RecordingClock();
         var log = new PerformanceLog(clock, folder: folder,

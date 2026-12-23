@@ -23,7 +23,7 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
     private readonly ITargetDetectionService _targetDetectionService;
     public readonly IMonster Context;
     internal Target LastTarget { get; set; }
-    internal WildsEntity TraceEntity => (Context as MHWildsMonster)?.TraceEntity;
+    internal override WildsEntity TraceEntity => (Context as MHWildsMonster)?.TraceEntity;
 
     internal void TraceBinding() =>
         WildsTrace.Current?.Observe(TraceEntity, WildsStep.Binding, IsAlive ? WildsReason.Alive : WildsReason.NotAlive);

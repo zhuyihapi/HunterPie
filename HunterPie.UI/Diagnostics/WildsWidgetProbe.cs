@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Game;
 using HunterPie.UI.Overlay.ViewModels;
 using HunterPie.UI.Overlay.Widgets.Monster;
@@ -15,12 +16,22 @@ namespace HunterPie.UI.Diagnostics;
 // The per-monster reason describes the presentation path in MonstersView.xaml.
 internal sealed class WildsWidgetProbe(WildsTrace trace, Func<WildsStage?> getStage)
 {
+    private readonly object _gate = new();
+    private BossMonsterViewModel[] _items = [];
+    private WildsReason _widget;
     private FrameworkElement? _content;
     private WidgetContext? _context;
     private MonstersViewModel? _model;
 
     public void Attach(FrameworkElement? content, WidgetContext? context)
     {
+        lock (_gate)
+            AttachCore(content, context);
+    }
+
+    private void AttachCore(FrameworkElement? content, WidgetContext? context)
+    {
+        _items = [];
         if (_content != null && _model != null)
         {
             _content.IsVisibleChanged -= VisibilityChanged;
@@ -36,6 +47,7 @@ internal sealed class WildsWidgetProbe(WildsTrace trace, Func<WildsStage?> getSt
         _model = context?.ViewModel as MonstersViewModel;
         if (_content == null || _model == null)
             return;
+        _items = _model.Monsters.ToArray();
         _content.IsVisibleChanged += VisibilityChanged;
         _model.Monsters.CollectionChanged += CollectionChanged;
         _model.PropertyChanged += ModelChanged;
@@ -46,8 +58,33 @@ internal sealed class WildsWidgetProbe(WildsTrace trace, Func<WildsStage?> getSt
     }
 
     private void VisibilityChanged(object sender, DependencyPropertyChangedEventArgs args) => Refresh();
-    private void CollectionChanged(object? sender, NotifyCollectionChangedEventArgs args) => Refresh();
-    private void ModelChanged(object? sender, PropertyChangedEventArgs args) => Refresh();
+    private void CollectionChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    {
+        lock (_gate)
+        {
+            if (_model == null || sender != _model.Monsters)
+                return;
+            _items = _model.Monsters.ToArray();
+            Refresh();
+        }
+    }
+
+    private void ModelChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        lock (_gate)
+        {
+            if (_model == null || _content == null)
+                return;
+            if (args.PropertyName == nameof(MonstersViewModel.Monster) && sender == _model)
+            {
+                // Scan callbacks run inline. Use the last UI visibility and
+                // membership snapshot so even a transition just before Stop survives.
+                RecordPresentation(_model);
+                return;
+            }
+            Refresh();
+        }
+    }
 
     internal static void Present(WildsTrace trace, WildsEntity? entity, bool selected, bool hasSelection,
         bool positiveHealth, bool targetOnly, bool compact, bool enabled, WildsReason widget)
@@ -65,6 +102,12 @@ internal sealed class WildsWidgetProbe(WildsTrace trace, Func<WildsStage?> getSt
     }
 
     public void Refresh()
+    {
+        lock (_gate)
+            RefreshCore();
+    }
+
+    private void RefreshCore()
     {
         var stage = getStage();
         var content = _content;
@@ -89,15 +132,29 @@ internal sealed class WildsWidgetProbe(WildsTrace trace, Func<WildsStage?> getSt
             WildsReason.WidgetHidden;
         if (stage != null)
             trace.Widget(stage, widget);
-        foreach (var item in _model.Monsters)
+        _widget = widget;
+        foreach (var item in _items)
         {
             if (item is not MonsterContextHandler handler || handler.TraceEntity is not { } entity)
                 continue;
             trace.Widget(entity.Stage, widget);
             handler.TraceBinding();
             trace.TargetState(entity, handler.LastTarget, adapted: true);
-            Present(trace, entity, _model.Monster == item, _model.Monster != null, handler.Context.Health > 0,
-                config.ShowOnlyTarget.Value, config.IsCompactModeEnabled.Value, config.IsHealthBarEnabled.Value, widget);
+        }
+        RecordPresentation(_model);
+    }
+
+    private void RecordPresentation(MonstersViewModel model)
+    {
+        var config = model.Config;
+        var selected = model.Monster;
+        foreach (var item in _items)
+        {
+            if (item.TraceEntity is not { } entity)
+                continue;
+            double health = item is MonsterContextHandler handler ? handler.Context.Health : item.Health;
+            Present(trace, entity, selected == item, selected != null, health > 0,
+                config.ShowOnlyTarget.Value, config.IsCompactModeEnabled.Value, config.IsHealthBarEnabled.Value, _widget);
         }
     }
 }
