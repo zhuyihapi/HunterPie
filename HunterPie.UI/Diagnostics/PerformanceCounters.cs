@@ -44,7 +44,6 @@ internal sealed class PerformanceCounters
     private double _frameMs, _frameMax;
 
     public const string Columns = "gc0,gc1,gc2,config_writes,dispatcher_ms,overlay_intervals,overlay_avg_ms,overlay_max_ms,method_name_losses";
-    public const string MethodColumns = "utc,game,method,calls,async_returns,failures,total_ms,avg_ms,max_ms,sync_alloc_bytes,sync_alloc_calls";
 
     public void Stop()
     {
@@ -138,6 +137,8 @@ internal sealed class PerformanceCounters
         }
 
         // Only the recording worker takes snapshots. Reuse at most two bounded tables.
+        string prefix = $"{timestamp},{game},";
+        bool first = true;
         foreach (var (name, totals) in snapshot)
             Write(name, totals);
         if (overflow.Count > 0)
@@ -152,8 +153,13 @@ internal sealed class PerformanceCounters
         {
             if (name.AsSpan().IndexOfAny(",\"\r\n") >= 0)
                 name = "\"" + name.Replace("\"", "\"\"") + "\"";
-            details.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"{timestamp},{game},{name},{m.Count},{m.Pending},{m.Failed},{m.Total:F3},{m.Total / m.Count:F3},{m.Max:F3},{m.Bytes},{m.Measured}"));
+            string payload = string.Create(CultureInfo.InvariantCulture,
+                $"{name},{m.Count},{m.Pending},{m.Failed},{m.Total:F3},{m.Total / m.Count:F3},{m.Max:F3},{m.Bytes},{m.Measured}");
+            if (details is IScanWriter scans)
+                scans.WriteScan(prefix, payload, first);
+            else
+                details.WriteLine(prefix + payload);
+            first = false;
         }
     }
 }

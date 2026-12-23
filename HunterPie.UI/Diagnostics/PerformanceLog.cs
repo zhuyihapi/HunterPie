@@ -659,7 +659,7 @@ public sealed class PerformanceLog : Bindable
             using var events = store.Open(Path.ChangeExtension(path, "events.csv"));
             bool eventHeader = false;
             writer.WriteLine("utc,game,render_mode,wpf_tier,interval_ms,cpu_pct,working_set_mib,private_mib,allocated_mib,gc_pause_ms,ui_delay_max_ms,scan_count,scan_avg_ms,scan_max_ms,settings_hits,settings_misses,settings_max_ms,monster_count,party_size," + PerformanceCounters.Columns + ",coalesced_ticks");
-            details.WriteLine(PerformanceCounters.MethodColumns);
+            details.WriteLine(ScanCsv.Compact);
             writer.Flush();
             Sample start = _start;
             long lastFlush = start.Timestamp;

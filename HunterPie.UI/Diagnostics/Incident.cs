@@ -60,6 +60,9 @@ internal sealed record Incident(DateTime Marked, DateTime Started, string Game, 
                     using var input = new StreamReader(new FileStream(segment.Path, FileMode.Open,
                         FileAccess.Read, FileShare.ReadWrite));
                     string columns = input.ReadLine() ?? throw new EndOfStreamException();
+                    var scans = stream == "scans" ? new ScanCsv(columns) : null;
+                    if (scans != null)
+                        columns = ScanCsv.Legacy;
                     if (header == null)
                         output.WriteLine(header = columns);
                     else if (header != columns)
@@ -68,6 +71,8 @@ internal sealed record Incident(DateTime Marked, DateTime Started, string Game, 
                     for (long i = 0; i < segment.Rows; i++)
                     {
                         string row = ReadRecord(input);
+                        if (scans != null)
+                            row = scans.Expand(row);
                         int comma = row.IndexOf(',');
                         DateTime utc = Parse(row[..comma]);
                         // Scans share the summary drain timestamp. Keep the CSV

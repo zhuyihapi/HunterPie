@@ -168,7 +168,7 @@ internal sealed class RecordingStore(string folder, string id, TimeProvider cloc
         }
     }
 
-    private sealed class SegmentWriter(RecordingStore store, string stream, long limit) : TextWriter
+    private sealed class SegmentWriter(RecordingStore store, string stream, long limit) : TextWriter, IScanWriter
     {
         private TextWriter? _file;
         private string? _header;
@@ -181,7 +181,15 @@ internal sealed class RecordingStore(string folder, string id, TimeProvider cloc
         public override void WriteLine(string? value) => Append(value ?? "", true);
         public override void Write(string? value) => Append(value ?? "", false);
 
-        private void Append(string value, bool line)
+        public void WriteScan(string prefix, string payload, bool first)
+        {
+            if (first || !_hasData)
+                Append(prefix + payload, true);
+            else
+                Append(",," + payload, true, prefix);
+        }
+
+        private void Append(string value, bool line, string? restorePrefix = null)
         {
             long size = Encoding.GetByteCount(value) + (line ? Encoding.GetByteCount(NewLine) : 0);
             if (_header == null)
@@ -196,6 +204,11 @@ internal sealed class RecordingStore(string folder, string id, TimeProvider cloc
             {
                 CloseSegment();
                 Start();
+                if (restorePrefix != null)
+                {
+                    value = restorePrefix + value[2..];
+                    size = Encoding.GetByteCount(value) + Encoding.GetByteCount(NewLine);
+                }
             }
             store.Charge(size);
             try
