@@ -22,6 +22,12 @@ internal static partial class Program
             CheckRetention(folder.CreateSubdirectory("both").FullName, true, true);
             CheckProtectedFiles(folder.CreateSubdirectory("protected").FullName);
             CheckCapacity(folder.CreateSubdirectory("capacity").FullName);
+            CheckPressurePlan(folder.CreateSubdirectory("impossible").FullName, false);
+            CheckPressurePlan(folder.CreateSubdirectory("feasible").FullName, true);
+            CheckChangedSize(folder.CreateSubdirectory("moved").FullName, true);
+            CheckChangedSize(folder.CreateSubdirectory("grown").FullName, false);
+            CheckLockedIndex(folder.CreateSubdirectory("locked-index").FullName);
+            CheckLockedPressure(folder.CreateSubdirectory("locked-pressure").FullName);
             CheckStorageFailure(folder.CreateSubdirectory("denied").FullName, true);
             CheckStorageFailure(folder.CreateSubdirectory("full").FullName, false);
         }
@@ -200,6 +206,100 @@ internal static partial class Program
             File.Exists(Path.ChangeExtension(interrupted, "hp-active")) &&
             new[] { legacy, similar, export }.All(file => File.ReadAllText(file) == "preserve"),
             "unlocked session expires, interrupted, changed, legacy and exported files survive");
+    }
+
+    private static readonly RecordingLimits SmallBudget = new(16000, 8000, TimeSpan.FromDays(7));
+
+    private static void ExpectFull(Action write)
+    {
+        try
+        {
+            write();
+            throw new InvalidOperationException("expected insufficient capacity");
+        }
+        catch (RecordingFullException) { }
+    }
+
+    private static void CheckPressurePlan(string folder, bool feasible)
+    {
+        var clock = new RecordingClock();
+        string first = Fixture(folder, clock, 1200, SmallBudget);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        string index = Path.ChangeExtension(first, "hp-session");
+        if (!feasible)
+        {
+            string protectedFile = Fixture(folder, clock, 4600, SmallBudget, complete: false);
+            ExpectFull(() => Fixture(folder, clock, 3400, SmallBudget));
+            Check(File.Exists(first) && File.Exists(index) && File.Exists(protectedFile),
+                "impossible pressure request preserves unexpired CSV and index");
+            return;
+        }
+
+        string second = Fixture(folder, clock, 1200, SmallBudget);
+        string active = Fixture(folder, clock, 3000, SmallBudget, complete: false);
+        string latest = Fixture(folder, clock, 1200, SmallBudget);
+        Check(!File.Exists(first) && !File.Exists(index) && File.Exists(second) &&
+            File.Exists(Path.ChangeExtension(second, "hp-session")) && File.Exists(active) && File.Exists(latest),
+            "feasible pressure request removes only the oldest necessary session");
+    }
+
+    private static void CheckChangedSize(string folder, bool moved)
+    {
+        var clock = new RecordingClock();
+        string original = Fixture(folder, clock, moved ? 6900 : 1200, SmallBudget);
+        string index = Path.ChangeExtension(original, "hp-session");
+        if (moved)
+        {
+            string export = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "Exports")).FullName,
+                Path.GetFileName(original));
+            File.Move(original, export);
+            string current = Fixture(folder, clock, 1200, SmallBudget);
+            Check(File.Exists(index) && File.Exists(current) && new FileInfo(export).Length > 6900,
+                "moved CSV leaves only its index charged and export untouched");
+            return;
+        }
+
+        File.AppendAllText(original, new string('y', 5200));
+        long length = new FileInfo(original).Length;
+        ExpectFull(() => Fixture(folder, clock, 1200, SmallBudget));
+        Check(File.Exists(index) && new FileInfo(original).Length == length &&
+            Directory.GetFiles(folder).Sum(f => new FileInfo(f).Length) <= SmallBudget.TotalBytes,
+            "grown CSV charged at actual length and protected from deletion");
+    }
+
+    private static void CheckLockedPressure(string folder)
+    {
+        var clock = new RecordingClock();
+        string expired = Fixture(folder, clock, 400, SmallBudget);
+        clock.Advance(TimeSpan.FromDays(8));
+        var keep = SmallBudget with { Retention = TimeSpan.FromDays(30) };
+        string eligible = Fixture(folder, clock, 1200, keep);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        string locked = Fixture(folder, clock, 1200, keep);
+        using (File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.Read))
+            ExpectFull(() => Fixture(folder, clock, 7000, SmallBudget));
+
+        Check(!File.Exists(expired) && File.Exists(eligible) && File.Exists(locked) &&
+            File.Exists(Path.ChangeExtension(eligible, "hp-session")), "expiry independent of insufficient guarded capacity");
+        using var released = File.Open(eligible, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+    }
+
+    private static void CheckLockedIndex(string folder)
+    {
+        var clock = new RecordingClock();
+        string first = Fixture(folder, clock);
+        string index = Path.ChangeExtension(first, "hp-session");
+        var errors = new ConcurrentQueue<string>();
+        var log = new PerformanceLog(clock, report: errors.Enqueue, folder: folder);
+        using (File.Open(index, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            StartRecording(log);
+            Until(() => log.HasError && !errors.IsEmpty, "locked index warning");
+            Check(errors.Count == 1 && log.Status.Contains(Path.GetFileName(index)) &&
+                log.Status.Contains("retry", StringComparison.OrdinalIgnoreCase) && !log.IsRecording && File.Exists(first),
+                "locked index fails closed with one actionable warning");
+        }
+        CheckRecovery(log, errors);
     }
 
     private static void CheckCapacity(string folder)
