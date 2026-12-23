@@ -6,6 +6,7 @@ using HunterPie.Core.Game.Enums;
 using HunterPie.Core.Game.Services.Monster;
 using HunterPie.Core.Game.Services.Monster.Events;
 using HunterPie.UI.Overlay.Widgets.Monster.Adapters;
+using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Game;
 using HunterPie.UI.Overlay.Widgets.Monster.ViewModels;
 using System;
 using System.ComponentModel;
@@ -136,6 +137,9 @@ public class MonsterWidgetContextHandler : IContextHandler
                     inferredTarget: _targetDetectionService.Infer(it.Context)
                 );
 
+                it.LastTarget = target;
+                if (WildsTrace.Current is { } trace)
+                    trace.TargetState(it.TraceEntity, target, adapted: true);
                 return it.Context.Health > 0 && target == Target.Self;
             }).ToArray();
 

@@ -8,6 +8,7 @@ using HunterPie.Core.Game.Services.Monster.Events;
 using HunterPie.Integrations.Datasources.MonsterHunterRise.Entity.Enemy;
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Enemy;
 using HunterPie.Integrations.Datasources.MonsterHunterWorld.Entity.Enemy;
+using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Game;
 using HunterPie.UI.Overlay.Widgets.Monster.Adapters;
 using HunterPie.UI.Overlay.Widgets.Monster.ViewModels;
 using System;
@@ -21,6 +22,11 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
     private readonly IGame _game;
     private readonly ITargetDetectionService _targetDetectionService;
     public readonly IMonster Context;
+    internal Target LastTarget { get; set; }
+    internal WildsEntity TraceEntity => (Context as MHWildsMonster)?.TraceEntity;
+
+    internal void TraceBinding() =>
+        WildsTrace.Current?.Observe(TraceEntity, WildsStep.Binding, IsAlive ? WildsReason.Alive : WildsReason.NotAlive);
 
     public MonsterContextHandler(
         IGame game,
@@ -98,6 +104,7 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
         Em = BuildMonsterEmByContext();
 
         IsAlive = true;
+        TraceBinding();
 
         FetchMonsterIcon();
 
@@ -114,6 +121,7 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
     private void OnDespawn(object sender, EventArgs e)
     {
         IsAlive = false;
+        TraceBinding();
     }
 
     private void OnCaptureThresholdChange(object sender, IMonster e)
@@ -217,6 +225,7 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
         Crown = Context.Crown;
         IsEnraged = Context.IsEnraged;
         IsAlive = Context.Health > 0;
+        TraceBinding();
         CaptureThreshold = Context.CaptureThreshold;
         CanBeCaptured = Context.CaptureThreshold > 0;
         IsCapturable = CaptureThreshold >= (Health / MaxHealth);
@@ -280,6 +289,7 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
     )
     {
         TargetType = MonsterTargetAdapter.Adapt(Config, lockOnTarget, manualTarget, inferredTarget);
+        LastTarget = TargetType;
         IsTarget = TargetType == Target.Self || (TargetType == Target.None && !Config.ShowOnlyTarget);
     }
 

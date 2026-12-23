@@ -11,7 +11,7 @@ namespace HunterPie.Core.Tests.Runtime;
 [TestClass]
 public class ScanLifecycleTests
 {
-    private sealed class ManualService : IScanService
+    internal sealed class ManualService : IScanService
     {
         public Observable<long> ElapsedTime { get; } = 0;
         public HashSet<Scannable> Active { get; } = new();

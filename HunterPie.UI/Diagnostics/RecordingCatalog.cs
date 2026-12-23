@@ -11,7 +11,7 @@ namespace HunterPie.UI.Diagnostics;
 internal static class RecordingCatalog
 {
     private static readonly Regex SessionId = new(@"\AHunterPie-[0-9]{8}-[0-9]{6}-[0-9]{3}-[0-9a-f]{32}\z");
-    private static readonly Regex StreamId = new(@"\A(summary|scans|allocations-[0-9]{3,10})\z");
+    private static readonly Regex StreamId = new(@"\A(summary|scans|events|allocations-[0-9]{3,10})\z");
     private sealed record Candidate(string Index, DateTimeOffset End, long Size);
     private sealed record Entry(string Path, long Size, long Stamp);
 
