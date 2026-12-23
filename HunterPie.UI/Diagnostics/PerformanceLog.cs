@@ -7,6 +7,7 @@ using HunterPie.Core.Observability.Logging;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Threading.Channels;
@@ -405,10 +406,19 @@ public sealed class PerformanceLog : Bindable
                 string status;
                 try
                 {
-                    await ready.ConfigureAwait(false);
-                    if (_writerFailed || Capture.LastError != null)
+                    try
+                    {
+                        await ready.ConfigureAwait(false);
+                    }
+                    catch (AllocationCapture.ProfileException) when (
+                        ready.Exception!.InnerExceptions.All(e => e is AllocationCapture.ProfileException))
+                    {
+                        // Explicit flush callers still see the error. The profile writer
+                        // already reported it, so only annotate affected incident windows.
+                    }
+                    if (_writerFailed)
                         throw new IOException("Recording data is incomplete.");
-                    string result = incident.Save(owner.OutputFolder, end, store.Snapshot());
+                    string result = incident.Save(owner.OutputFolder, end, store.Snapshot(), Capture.FailedWindows());
                     status = $"Incident saved locally in Logs/Exports/{result}";
                 }
                 catch (Exception ex)

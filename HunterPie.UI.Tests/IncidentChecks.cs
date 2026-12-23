@@ -8,8 +8,74 @@ using System.Text.Json;
 
 internal static partial class Program
 {
+    private static void CheckIncidentRecovery(string folder)
+    {
+        var clock = new RecordingClock();
+        var reports = new ConcurrentQueue<string>();
+        var log = new PerformanceLog(clock, path => path.Contains(".allocations-001.")
+            ? throw new IOException("optional profile unavailable")
+            : File.CreateText(path), reports.Enqueue, folder: folder);
+        string exports = Path.Combine(folder, "Exports");
+        string source = StartRecording(log);
+        log.Profile(true);
+        Until(() => !reports.IsEmpty && !log.IsProfiling, "optional profile failure reported");
+        try
+        {
+            log.FlushAsync().WaitAsync(Watchdog).GetAwaiter().GetResult();
+            throw new InvalidOperationException("explicit flush missed failed profile");
+        }
+        catch (IOException ex) when (ex.Message.Contains("optional profile unavailable")) { }
+
+        log.MarkIncident();
+        Measurements(new("HealthyScan", TimeSpan.Zero, null, false, false));
+        WildsTrace.Current.Enter(new(2));
+        clock.Advance(TimeSpan.FromSeconds(29));
+        clock.Tick();
+        Until(() => log.CanMark, "overlapping failure releases marker");
+        string first = Directory.GetDirectories(exports).Single();
+        JsonElement Manifest(string path) =>
+            JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(path, "manifest.json")));
+        Check(Manifest(first).GetProperty("IncompleteStreams").EnumerateArray().Single()
+                .GetProperty("Stream").GetString() == "allocations-001" &&
+            File.ReadAllText(Path.Combine(first, "scans.csv")).Contains("HealthyScan") &&
+            File.ReadAllText(Path.Combine(first, "events.csv")).Contains("Entered"),
+            "overlapping failed profile preserves healthy streams");
+
+        log.Profile(true);
+        log.FlushAsync().WaitAsync(Watchdog).GetAwaiter().GetResult();
+        log.Profile(false);
+        log.FlushAsync().WaitAsync(Watchdog).GetAwaiter().GetResult();
+        clock.Advance(TimeSpan.FromMinutes(15) + TimeSpan.FromMilliseconds(125));
+        var mark = clock.GetUtcNow().UtcDateTime;
+        log.MarkIncident();
+        log.FlushAsync().WaitAsync(Watchdog).GetAwaiter().GetResult();
+        clock.Advance(TimeSpan.FromSeconds(29.5));
+        log.FlushAsync().WaitAsync(Watchdog).GetAwaiter().GetResult();
+        clock.Advance(TimeSpan.FromMilliseconds(400));
+        Measurements(new("LastScan", TimeSpan.Zero, null, false, false));
+        WildsTrace.Current.Enter(new(3));
+        clock.Advance(TimeSpan.FromMilliseconds(200));
+        WildsTrace.Current.Enter(new(4));
+        clock.Advance(TimeSpan.FromMilliseconds(800));
+        clock.Tick();
+        Until(() => log.CanMark, "delayed tick exports after recovery");
+        string second = Directory.GetDirectories(exports).Single(p => p != first);
+        var manifest = Manifest(second);
+        var coverage = manifest.GetProperty("IntervalCoverage");
+        StopTwice(log);
+        Check(manifest.GetProperty("IncompleteStreams").GetArrayLength() == 0 && reports.Count == 1 &&
+            coverage.GetProperty("UncertainTail").GetBoolean() &&
+            coverage.GetProperty("CoveredThrough").GetDateTime() == mark.AddSeconds(29.5) &&
+            coverage.GetProperty("ExcludedIntervalEnd").GetDateTime() == clock.GetUtcNow().UtcDateTime &&
+            coverage.GetProperty("ExcludedScanRows").GetInt64() == 1 &&
+            File.ReadAllText(Path.ChangeExtension(source, "scans.csv")).Contains("LastScan") &&
+            File.ReadAllLines(Path.Combine(second, "events.csv")).Skip(1).Single().Split(',')[2] == "3",
+            "prior failure ages out, delayed scan interval identified, post-window point excluded");
+    }
+
     private static void CheckIncidents(string folder)
     {
+        CheckIncidentRecovery(Directory.CreateDirectory(Path.Combine(folder, "recovery")).FullName);
         var clock = new RecordingClock();
         var reports = new ConcurrentQueue<string>();
         var log = new PerformanceLog(clock, folder: folder, report: reports.Enqueue,
@@ -62,6 +128,13 @@ internal static partial class Program
         Check(reports.IsEmpty && log.IsRecording, "incident succeeds without stopping Debug");
         string second = Directory.GetDirectories(exports).Single(p => p != first);
         var full = Manifest(second);
+        string revision = full.GetProperty("SourceRevision").GetString();
+        Check((revision == "local-unknown" || revision.Length == 40 && revision.All(Uri.IsHexDigit)) &&
+            Incident.Revision("2.14.0.475+private/path") == "local-unknown" &&
+            Incident.Revision("2.14.0.475") == "local-unknown",
+            $"incident build {full.GetProperty("Build")} revision {revision}");
+        Check(!full.GetProperty("IntervalCoverage").GetProperty("UncertainTail").GetBoolean(),
+            "exact endpoint has complete aggregate coverage");
         string[] Rows(string stream) => File.ReadAllLines(Path.Combine(second, stream + ".csv"));
         Check(Rows("scans").Skip(1).Select(r => r.Split(',')[2]).SequenceEqual(new[] { "LeftEdge", "Middle", "RightEdge" })
             && Rows("summary").Count(r => r.StartsWith("utc,")) == 1 &&

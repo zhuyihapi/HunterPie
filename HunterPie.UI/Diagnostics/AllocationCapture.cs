@@ -28,9 +28,22 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
     private readonly record struct Batch(DateTime Utc, string Game, string? Transition,
         AllocationSampler.Snapshot? Samples, long Merged, long MissedRenewals, bool Flush, TaskCompletionSource? Ack);
 
-    private sealed class Window(string file)
+    internal sealed record FailedWindow(string Stream, DateTime Start, DateTime End);
+    internal sealed class ProfileException(string message) : IOException(message);
+    private readonly List<FailedWindow> _failures = new();
+
+    internal FailedWindow[] FailedWindows()
+    {
+        lock (_gate)
+            return _failures.ToArray();
+    }
+
+    private sealed class Window(string file, string stream, DateTime start)
     {
         public string File { get; } = file;
+        public string Stream { get; } = stream;
+        public DateTime Start { get; } = start;
+        public DateTime? End;
         public Channel<Batch> Rows { get; } = Channel.CreateBounded<Batch>(8);
         public long Merged, MissedRenewals;
         public TaskCompletionSource? PendingFlush;
@@ -45,7 +58,8 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
     {
         if (window.Error != null)
             return;
-        window.Error = new IOException($"{Path.GetFileName(window.File)}: {reason}");
+        _failures.Add(new(window.Stream, window.Start, window.End ?? clock.GetUtcNow().UtcDateTime));
+        window.Error = new ProfileException($"{Path.GetFileName(window.File)}: {reason}");
         window.PendingFlush?.TrySetException(window.Error);
         if (_window == window)
             Release();
@@ -89,7 +103,8 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
                 if (_writers.Count >= MaxWriters)
                     return false;
 
-                var window = new Window(Path.ChangeExtension(path, $"allocations-{++_sequence:D3}.csv"));
+                string stream = $"allocations-{++_sequence:D3}";
+                var window = new Window(Path.ChangeExtension(path, stream + ".csv"), stream, clock.GetUtcNow().UtcDateTime);
                 _window = window;
                 _sampler = new AllocationSampler();
                 _sampler.Start();
@@ -184,6 +199,7 @@ internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
             if (_sampler == null)
                 return;
 
+            _window!.End = clock.GetUtcNow().UtcDateTime;
             _sampler.Freeze();
             Scannable.MeasureAllocations = false;
             Mark(reason);

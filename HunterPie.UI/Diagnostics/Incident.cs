@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text.Json;
 
 namespace HunterPie.UI.Diagnostics;
@@ -16,7 +17,16 @@ internal sealed record Incident(DateTime Marked, DateTime Started, string Game, 
     public DateTime End => Marked.AddSeconds(30);
     private DateTime From => Marked.AddMinutes(-10);
 
-    public string Save(string folder, DateTime through, RecordingStore.Segment[] segments)
+    // The UI SDK assembly includes SourceRevisionId even though the entry
+    // assembly uses a fixed application version. Never export arbitrary metadata.
+    internal static string Revision(string? version)
+    {
+        string? hash = version?.Split('+') is [_, var suffix] ? suffix : null;
+        return hash is { Length: 40 } && hash.All(Uri.IsHexDigit) ? hash : "local-unknown";
+    }
+
+    public string Save(string folder, DateTime through, RecordingStore.Segment[] segments,
+        AllocationCapture.FailedWindow[] failures)
     {
         var until = through < End ? through : End;
         string name = $"Incident-{Marked:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}";
@@ -32,9 +42,14 @@ internal sealed record Incident(DateTime Marked, DateTime Started, string Game, 
                 ["type_loss"] = 0, ["renew_loss"] = 0, ["sample_merge"] = 0
             };
             var boundaries = new List<object>();
-            foreach (var group in segments.GroupBy(s => s.Stream))
+            var incomplete = failures.Where(f => f.Start <= until && f.End >= From).ToArray();
+            DateTime? lastInterval = null, nextInterval = null;
+            long excludedScanRows = 0;
+            foreach (var group in segments.GroupBy(s => s.Stream).OrderByDescending(g => g.Key == "summary"))
             {
                 string stream = group.Key;
+                if (failures.Any(f => f.Stream == stream))
+                    continue;
                 string file = Path.Combine(staging, stream + ".csv");
                 using var output = new StreamWriter(file);
                 DateTime? activeSince = null;
@@ -55,8 +70,18 @@ internal sealed record Incident(DateTime Marked, DateTime Started, string Game, 
                         string row = ReadRecord(input);
                         int comma = row.IndexOf(',');
                         DateTime utc = Parse(row[..comma]);
+                        // Scans share the summary drain timestamp. Keep the CSV
+                        // cutoff strict even if the worker drained a mixed interval.
                         if (utc > until)
+                        {
+                            if (stream == "summary")
+                                nextInterval ??= utc;
+                            if (stream == "scans" && utc == nextInterval && lastInterval != until)
+                                excludedScanRows++;
                             continue;
+                        }
+                        if (stream == "summary")
+                            lastInterval = utc;
                         if (stream.StartsWith("allocations-", StringComparison.Ordinal))
                         {
                             // Only the fourth column (type) can contain quoted commas.
@@ -109,7 +134,18 @@ internal sealed record Incident(DateTime Marked, DateTime Started, string Game, 
             }
             var manifest = new
             {
-                Build = ClientInfo.Version.ToString(), Game, RenderMode, WpfTier, Debug = true, Profiling, Marked,
+                Build = ClientInfo.Version.ToString(),
+                SourceRevision = Revision(typeof(Incident).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion),
+                Game, RenderMode, WpfTier, Debug = true, Profiling, Marked,
+                IncompleteStreams = incomplete,
+                IntervalCoverage = new
+                {
+                    Streams = new[] { "summary", "scans" },
+                    CoveredThrough = lastInterval,
+                    UncertainTail = lastInterval != until,
+                    ExcludedIntervalEnd = lastInterval == until ? null : nextInterval,
+                    ExcludedScanRows = excludedScanRows
+                },
                 RequestedStart = From, RequestedEnd = End, RecordingStart = Started,
                 AvailableStart = Started > From ? Started : From, AvailableEnd = until,
                 HistoryUnavailable = Started > From, FollowUpTruncated = until < End,
