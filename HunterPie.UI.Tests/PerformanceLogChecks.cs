@@ -336,6 +336,67 @@ internal static partial class Program
         }
     }
 
+    private static void CheckBlockedReporter()
+    {
+        var clock = new RecordingClock();
+        using var gate = new WriteGate();
+        var reports = new ConcurrentQueue<string>();
+        int active = 0, overlaps = 0;
+        bool summaryWritten = false;
+        var log = new PerformanceLog(clock, file => file.Contains(".allocations-")
+            ? throw new IOException("capture unavailable")
+            : new TestWriter(file, () => Volatile.Write(ref summaryWritten, true)), message =>
+        {
+            if (Interlocked.Increment(ref active) > 1)
+                Interlocked.Increment(ref overlaps);
+            try
+            {
+                reports.Enqueue(message);
+                gate.Block();
+            }
+            finally
+            {
+                Interlocked.Decrement(ref active);
+            }
+        });
+
+        string path = StartRecording(log);
+        try
+        {
+            for (int i = 1; i <= 12; i++)
+            {
+                log.Profile(true);
+                Until(() => log.ProfileError.Contains($"allocations-{i:D3}.csv"), "independent UI error");
+                if (i == 1)
+                    Until(() => gate.Entered, "first report blocked");
+            }
+            clock.Tick();
+            Until(() => Volatile.Read(ref summaryWritten), "summary while reporter is blocked");
+            Check(log.IsRecording && reports.Count == 1 && Volatile.Read(ref active) == 1,
+                "one blocked reporter across twelve retries");
+            var elapsed = Stopwatch.StartNew();
+            log.StopForExit();
+            Check(elapsed.Elapsed < TimeSpan.FromSeconds(2) && log.Completion.IsCompletedSuccessfully,
+                "stalled reporter cannot hold up shutdown");
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        Until(() => reports.Count >= 2 && Volatile.Read(ref active) == 0, "drain coalesced report");
+        Check(reports.Count == 2 && reports.First().Contains("allocations-001.csv") &&
+            reports.Last().Contains("allocations-012.csv") && reports.Last().Contains("10 suppressed") &&
+            Volatile.Read(ref overlaps) == 0, "bounded backlog preserves latest filename and suppression count");
+        CheckClosed(path);
+        string next = StartRecording(log);
+        log.Profile(true);
+        Until(() => reports.Count >= 3, "reporter recovery");
+        StopTwice(log);
+        Check(reports.Count == 3 && reports.Last().Contains(Path.GetFileNameWithoutExtension(next)) &&
+            !reports.Last().Contains("suppressed"), "new failures reported after recovery");
+    }
+
     private static void CheckProfileFailure()
     {
         var clock = new RecordingClock();

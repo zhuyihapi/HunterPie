@@ -233,6 +233,7 @@ internal static partial class Program
         CheckProfiling();
         CheckProfileFailure();
         CheckBlockedAllocationWriters();
+        CheckBlockedReporter();
         CheckRestartDuringWrite();
         CheckWriteFailure(failOnOpen: true);
         CheckWriteFailure(failOnOpen: false);

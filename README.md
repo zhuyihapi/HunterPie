@@ -51,7 +51,7 @@ All files share the session filename stem. Times are UTC. Each summary or method
 
 Up to three allocation files can be active or finishing at once. If all three writers are busy, Settings asks you to retry once a file closes. Debug continues recording while you wait.
 
-An allocation output failure or full buffer ends that capture and shows a warning in Settings. HunterPie also attempts to log the affected filename once, even during shutdown. Its file may be incomplete. Ordinary Debug can continue and you can start another capture.
+An allocation output failure or full buffer ends that capture and shows a warning in Settings. HunterPie also tries to log the affected filename, including during shutdown. If the ordinary logger stalls, one report can be in progress and one pending. Further failures replace the pending report with the latest filename and a count of suppressed reports. Its file may be incomplete. Ordinary Debug can continue and you can start another capture.
 
 On exit or restart, HunterPie waits up to three seconds for the summary, scanner and any allocation CSVs to close. A write failure or timeout can leave incomplete files. A failed recording cancels any queued restart. Hover over **Retry Debug** for the affected filename and error, then click to start a new recording. HunterPie also tries to record the error in `HunterPie_Log.txt`, allowing up to 100 ms extra on exit because the same drive may be unavailable.
 

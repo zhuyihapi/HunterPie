@@ -27,7 +27,9 @@ public sealed class PerformanceLog : Bindable
     private readonly Func<string, TextWriter> _open;
     private readonly Action<string> _report;
     private readonly object _reportGate = new();
-    private Task _reporting = Task.CompletedTask;
+    private Task? _reporting;
+    private string? _pendingReport;
+    private long _suppressed;
     private volatile Session? _session;
     private volatile GameInfo _game = new("None", null);
 
@@ -190,10 +192,10 @@ public sealed class PerformanceLog : Bindable
         }
 
         // The ordinary log may be on the same stalled drive.
-        Task reporting;
+        Task? reporting;
         lock (_reportGate)
             reporting = _reporting;
-        if (!reporting.IsCompleted)
+        if (reporting is { IsCompleted: false })
             _ = Task.WaitAny([reporting], TimeSpan.FromMilliseconds(100));
     }
 
@@ -237,8 +239,25 @@ public sealed class PerformanceLog : Bindable
 
     private void QueueReport(string message)
     {
-        Task next = Task.Run(() =>
+        lock (_reportGate)
         {
+            if (_reporting == null)
+                _reporting = Task.Run(() => DrainReports(message));
+            else
+            {
+                // Keep one pending filename even if the ordinary logger stalls indefinitely.
+                if (_pendingReport != null)
+                    _suppressed++;
+                _pendingReport = message;
+            }
+        }
+    }
+
+    private void DrainReports(string message)
+    {
+        while (true)
+        {
+            // Never call the ordinary logger while holding the queue lock.
             try
             {
                 _report(message);
@@ -247,9 +266,20 @@ public sealed class PerformanceLog : Bindable
             {
                 Trace.TraceError($"{message} ({ex.Message})");
             }
-        });
-        lock (_reportGate)
-            _reporting = _reporting.IsCompleted ? next : Task.WhenAll(_reporting, next);
+
+            lock (_reportGate)
+            {
+                if (_pendingReport == null)
+                {
+                    _reporting = null;
+                    return;
+                }
+
+                message = _suppressed == 0 ? _pendingReport : $"{_pendingReport} ({_suppressed} suppressed)";
+                _pendingReport = null;
+                _suppressed = 0;
+            }
+        }
     }
 
     private sealed class Session(PerformanceLog owner, string name)
