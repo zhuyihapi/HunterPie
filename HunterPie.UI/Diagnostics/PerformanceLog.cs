@@ -22,7 +22,8 @@ namespace HunterPie.UI.Diagnostics;
 public sealed class PerformanceLog : Bindable
 {
     private const string Idle = "Performance log";
-    private static int _sequence;
+    private readonly RecordingLimits _limits;
+    internal string OutputFolder { get; }
     private readonly Dispatcher _dispatcher = Application.Current.Dispatcher;
     private readonly TimeProvider _clock;
     private readonly Func<string, TextWriter> _open;
@@ -81,8 +82,11 @@ public sealed class PerformanceLog : Bindable
     // notifications are deliberately outside it so OnExit can wait without pumping.
     public Task Completion { get; private set; } = Task.CompletedTask;
 
-    internal PerformanceLog(TimeProvider? clock = null, Func<string, TextWriter>? open = null, Action<string>? report = null)
+    internal PerformanceLog(TimeProvider? clock = null, Func<string, TextWriter>? open = null, Action<string>? report = null,
+        RecordingLimits? limits = null, string? folder = null)
     {
+        _limits = limits ?? RecordingLimits.Default;
+        OutputFolder = folder ?? Folder;
         _clock = clock ?? TimeProvider.System;
         _open = open ?? (path => new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read)));
         _report = report ?? LoggerFactory.Create().Error;
@@ -135,11 +139,12 @@ public sealed class PerformanceLog : Bindable
         if (!restart)
             ProfileError = "";
         Elapsed = "00:00:00";
-        string name = $"HunterPie-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{Environment.ProcessId}-{Interlocked.Increment(ref _sequence)}.csv";
+        string id = $"HunterPie-{_clock.GetUtcNow():yyyyMMdd-HHmmss-fff}-{Guid.NewGuid():N}";
+        string name = id + ".csv";
         Session session;
         try
         {
-            session = new Session(this, name);
+            session = new Session(this, name, new RecordingStore(OutputFolder, id, _clock, _limits, _open));
             _session = session;
             session.Attach();
             Completion = Task.Run(session.WriteAsync);
@@ -290,12 +295,12 @@ public sealed class PerformanceLog : Bindable
         }
     }
 
-    private sealed class Session(PerformanceLog owner, string name)
+    private sealed class Session(PerformanceLog owner, string name, RecordingStore store)
     {
         public string Name { get; } = name;
         private readonly DispatcherTimer _heartbeat = new(DispatcherPriority.Background);
         public AllocationCapture Capture { get; } = new(owner._clock, () => owner._game.Name,
-            Path.Combine(Folder, name), owner._open, reason => owner.ProfileFailure(name, reason));
+            Path.Combine(owner.OutputFolder, name), store.Open, reason => owner.ProfileFailure(name, reason));
         private long _displaySecond = -1;
         private readonly object _gate = new();
         private readonly int _tier = RenderCapability.Tier >> 16;
@@ -314,13 +319,13 @@ public sealed class PerformanceLog : Bindable
         private long _ticks;
         private TaskCompletionSource? _pendingFlush;
         private TaskCompletionSource? _activeFlush;
-        private bool _finished;
+        private bool _writerFailed;
 
         public Task FlushAsync()
         {
             lock (_gate)
             {
-                if (_finished || _stopped != null)
+                if (_writerFailed || _stopped != null)
                     return owner.Completion;
                 if (_pendingFlush == null)
                 {
@@ -353,6 +358,7 @@ public sealed class PerformanceLog : Bindable
 
         public void Attach()
         {
+            store.WakeOnFailure = () => _wake.Writer.TryWrite(true);
             _timer = owner._clock.CreateTimer(Tick, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
             Scannable.Measured += Counters.RecordMethod;
             _heartbeat.Interval = TimeSpan.FromMilliseconds(100);
@@ -482,7 +488,7 @@ public sealed class PerformanceLog : Bindable
             {
                 lock (_gate)
                 {
-                    _finished = true;
+                    _writerFailed = true;
                     _activeFlush?.TrySetException(ex);
                     _pendingFlush?.TrySetException(ex);
                 }
@@ -491,6 +497,8 @@ public sealed class PerformanceLog : Bindable
             finally
             {
                 await Capture.Close().ConfigureAwait(false);
+                store.Finish(!_writerFailed && Capture.LastError == null);
+                store.CheckCapacity();
             }
         }
 
@@ -522,13 +530,12 @@ public sealed class PerformanceLog : Bindable
 
         private async Task WriteSummaryAsync()
         {
-            string path = Path.Combine(Folder, Name);
-            Directory.CreateDirectory(Folder);
+            string path = Path.Combine(owner.OutputFolder, Name);
             using var process = Process.GetCurrentProcess();
-            using var writer = owner._open(path);
-            using var details = owner._open(Path.ChangeExtension(path, "scans.csv"));
-            details.WriteLine(PerformanceCounters.MethodColumns);
+            using var writer = store.Open(path);
+            using var details = store.Open(Path.ChangeExtension(path, "scans.csv"));
             writer.WriteLine("utc,game,render_mode,wpf_tier,interval_ms,cpu_pct,working_set_mib,private_mib,allocated_mib,gc_pause_ms,ui_delay_max_ms,scan_count,scan_avg_ms,scan_max_ms,settings_hits,settings_misses,settings_max_ms,monster_count,party_size," + PerformanceCounters.Columns + ",coalesced_ticks");
+            details.WriteLine(PerformanceCounters.MethodColumns);
             writer.Flush();
             Sample start = _start;
             long lastFlush = start.Timestamp;
@@ -536,6 +543,7 @@ public sealed class PerformanceLog : Bindable
             while (true)
             {
                 await _wake.Reader.ReadAsync().ConfigureAwait(false);
+                store.CheckCapacity();
                 process.Refresh();
                 Interval interval = TakeCounters();
                 Sample end = interval.End;

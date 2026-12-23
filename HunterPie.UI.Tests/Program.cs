@@ -249,6 +249,7 @@ internal static partial class Program
         CheckWriteFailure(failOnOpen: false, queueRestart: true);
         CheckExitTimeout();
         CheckProfileFailureOnRestart();
+        CheckRecordingStorage();
         CheckRecordingAtShutdown();
     }
 
