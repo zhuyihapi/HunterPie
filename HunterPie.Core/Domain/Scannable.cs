@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace HunterPie.Core.Domain;
@@ -15,7 +16,7 @@ public delegate Task AsyncMiddleware<in T>(T dto) where T : class;
 public delegate Task AsyncDelegate();
 
 public readonly record struct ScanMeasurement(
-    string Name, TimeSpan Elapsed, long SynchronousBytes, bool Pending, bool Failed);
+    string Name, TimeSpan Elapsed, long? SynchronousBytes, bool Pending, bool Failed);
 
 /// <summary>
 /// Implementation for a scannable entity, handles the scan and middlewares internally
@@ -87,6 +88,12 @@ public abstract class Scannable : IDisposable
         }
     }
 
+    public static bool MeasureAllocations
+    {
+        get => Volatile.Read(ref field);
+        set => Volatile.Write(ref field, value);
+    }
+
     public static event Action<ScanMeasurement>? Measured;
 
     protected static Task RunMeasuredAsync(AsyncDelegate scanner, string name) =>
@@ -95,15 +102,16 @@ public abstract class Scannable : IDisposable
     private static async Task MeasureAsync(AsyncDelegate scanner, string name, Action<ScanMeasurement> observer)
     {
         long start = Stopwatch.GetTimestamp();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        long bytes = 0;
+        long? before = MeasureAllocations ? GC.GetAllocatedBytesForCurrentThread() : null;
+        long? bytes = null;
         bool pending = false;
         bool failed = true;
         try
         {
             Task task = scanner();
             // Count only the synchronous prefix. Continuations can run on unrelated threads.
-            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (before.HasValue)
+                bytes = GC.GetAllocatedBytesForCurrentThread() - before.Value;
             pending = !task.IsCompleted;
             await task;
             failed = false;

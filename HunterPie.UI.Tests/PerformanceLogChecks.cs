@@ -1,5 +1,6 @@
 using HunterPie.Core.Game.Entity.Enemy;
 using HunterPie.Core.Game.Entity.Game;
+using HunterPie.Core.Game.Entity.Game.Quest;
 using HunterPie.Core.Game.Entity.Party;
 using HunterPie.Core.Game.Entity.Player;
 using HunterPie.Core.Domain;
@@ -30,10 +31,39 @@ internal static partial class Program
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
         public override long GetTimestamp() => Interlocked.Read(ref _ticks);
         public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddTicks(GetTimestamp());
-        public void Advance(TimeSpan time) => Interlocked.Add(ref _ticks, time.Ticks);
+        private Deadline _deadline;
+        private sealed class Deadline(RecordingClock clock, Action callback) : ITimer
+        {
+            private long _due;
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                _due = clock.GetTimestamp() + dueTime.Ticks;
+                return true;
+            }
+            public void Fire()
+            {
+                if (clock.GetTimestamp() >= _due)
+                    callback();
+            }
+            public void Dispose() => clock._deadline = null;
+            public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
+        }
+
+        public void Advance(TimeSpan time)
+        {
+            Interlocked.Add(ref _ticks, time.Ticks);
+            _deadline?.Fire();
+        }
 
         public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
         {
+            if (period == Timeout.InfiniteTimeSpan)
+            {
+                Check(_deadline == null, "one active profiling deadline");
+                _deadline = new Deadline(this, () => callback(state));
+                _deadline.Change(dueTime, period);
+                return _deadline;
+            }
             if (Running)
                 throw new InvalidOperationException("Two active recording timers");
             _tick = () => callback(state);
@@ -101,7 +131,7 @@ internal static partial class Program
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         object session = typeof(PerformanceLog).GetField("_session", flags).GetValue(log);
         return ((DispatcherTimer)session.GetType().GetField("_heartbeat", flags).GetValue(session),
-            (AllocationSampler)session.GetType().GetField("_sampler", flags).GetValue(session));
+            ((AllocationCapture)session.GetType().GetProperty("Capture").GetValue(session)).Listener);
     }
 
     // Other profilers can keep the runtime provider enabled. Check whether
@@ -127,13 +157,13 @@ internal static partial class Program
     {
         Check(!sources.Heartbeat.IsEnabled, "heartbeat stopped");
         Check(Measurements == null, "scanner observer removed");
-        Check(!Listening(sources.Listener), "GC listener detached");
+        Check(sources.Listener == null || !Listening(sources.Listener), "GC listener detached");
     }
 
     private static string StartRecording(PerformanceLog log)
     {
         log.Toggle();
-        Check(log.IsRecording && !log.HasError && Sources(log).Heartbeat.IsEnabled && Listening(Sources(log).Listener)
+        Check(log.IsRecording && !log.HasError && Sources(log).Heartbeat.IsEnabled && Sources(log).Listener == null
             && Measurements.GetInvocationList().Length == 1, "one active set of recording sources");
         return Path.Combine(PerformanceLog.Folder, log.Status);
     }
@@ -148,11 +178,13 @@ internal static partial class Program
 
     private static void CheckClosed(string path)
     {
-        foreach (string file in new[] { path, Path.ChangeExtension(path, "scans.csv"), Path.ChangeExtension(path, "allocations.csv") })
+        string[] files = Directory.GetFiles(Path.GetDirectoryName(path), Path.GetFileNameWithoutExtension(path) + ".*csv");
+        Check(files.Contains(path) && files.Contains(Path.ChangeExtension(path, "scans.csv")), "both ordinary files exist");
+        foreach (string file in files)
         {
             using var stream = File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         }
-        Console.WriteLine("PASS three CSV files reopened exclusively");
+        Console.WriteLine("PASS session CSV files reopened exclusively");
     }
 
     private static void CheckImmediateStop()
@@ -162,14 +194,110 @@ internal static partial class Program
         string path = StartRecording(log);
         var sources = Sources(log);
         log.RecordScan(TimeSpan.FromMilliseconds(7));
-        Measurements(new("BeforeTick", TimeSpan.FromMilliseconds(1), 20, false, false));
+        Measurements(new("BeforeTick", TimeSpan.FromMilliseconds(1), null, false, false));
         StopTwice(log);
         CheckDetached(sources);
         CheckClosed(path);
         string[] rows = File.ReadAllLines(path);
         string[] scans = File.ReadAllLines(Path.ChangeExtension(path, "scans.csv"));
+        Check(!File.Exists(Path.ChangeExtension(path, "allocations-001.csv")) &&
+            scans[1].EndsWith(",,0") && rows[1].Split(',')[8] != "", "ordinary timing without allocation samples");
         Check(!clock.Running && rows.Length == 2 && rows[1].Split(',')[12] == "7.000" &&
             scans.Length == 2 && scans[1].Contains(",BeforeTick,1,"), "one final interval before the first tick");
+    }
+
+    private static void CheckProfiling()
+    {
+        var clock = new RecordingClock();
+        var log = new PerformanceLog(clock);
+        log.Profile(true);
+        Check(!log.IsProfiling && !Scannable.MeasureAllocations, "profiling requires Debug");
+        var party = GameStub.Create<IParty>(_ => 1);
+        var player = GameStub.Create<IPlayer>(_ => party);
+        var quest = GameStub.Create<IQuest>(_ => 1);
+        var game = GameStub.Create<IGame>(method => method switch
+        {
+            "get_Quest" => quest,
+            "get_Monsters" => new IMonster[quest.Id],
+            "get_Player" => player,
+            _ => throw new NotSupportedException(method)
+        });
+        log.SetGame(GameProcessType.MonsterHunterRise, game);
+        string path = StartRecording(log);
+        Task recording = log.Completion;
+        log.Profile(true);
+        var first = Sources(log).Listener;
+        Check(Listening(first) && Scannable.MeasureAllocations, "active allocation source");
+        Measurements(new("Measured", TimeSpan.Zero, 0, false, false));
+        clock.Advance(TimeSpan.FromMinutes(9));
+        log.Profile(true);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        Check(first == Sources(log).Listener && Listening(first), "renewal keeps the same listener");
+        clock.Tick();
+        Until(() =>
+        {
+            if (!File.Exists(path))
+                return false;
+            using var reader = new StreamReader(File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+            return reader.ReadLine() != null && reader.ReadLine() != null;
+        }, "summary during capture");
+        quest = GameStub.Create<IQuest>(_ => 2);
+        clock.Advance(TimeSpan.FromSeconds(539));
+        Until(() => !log.IsProfiling, "expired display");
+        Check(!Listening(first) && !Scannable.MeasureAllocations && log.IsRecording &&
+            log.Elapsed == "00:19:00", "expiry ends only profiling");
+        Measurements(new("Ordinary", TimeSpan.Zero, null, false, false));
+        log.Profile(true);
+        var second = Sources(log).Listener;
+        log.Profile(false);
+        Check(!Listening(second) && !log.IsProfiling, "manual release");
+        log.Profile(true);
+        var sources = Sources(log);
+        Check(Listening(sources.Listener) && recording == log.Completion && Path.GetFileName(path) == log.Status,
+            "new window in the same session");
+        clock.Advance(TimeSpan.FromSeconds(2));
+        StopTwice(log);
+        CheckDetached(sources);
+        CheckClosed(path);
+
+        string[] Events(int window) => File.ReadAllLines(Path.ChangeExtension(path, $"allocations-{window:D3}.csv"))
+            .Skip(1).Where(line => line.Split(',')[2] != "sample").ToArray();
+        Check(Events(1).SequenceEqual(new[]
+        {
+            "1970-01-01T00:00:00.0000000Z,MonsterHunterRise,start,,",
+            "1970-01-01T00:09:00.0000000Z,MonsterHunterRise,renew,,",
+            "1970-01-01T00:19:00.0000000Z,MonsterHunterRise,expired,,"
+        }) && Events(2).Last().Contains(",disable,") && Events(3).Last().Contains(",stop,"),
+            "distinct windows and UTC boundaries across quest change");
+        var scans = File.ReadAllLines(Path.ChangeExtension(path, "scans.csv"));
+        Check(scans[1].EndsWith(",0,1") && scans[2].EndsWith(",,0"), "measured zero versus disabled");
+        var summary = File.ReadAllLines(path);
+        Check(summary.Length == 3 && summary[1].Split(',')[4] == "601000.0" &&
+            summary[2].Split(',')[4] == "541000.0" &&
+            summary[1].Split(',')[17] == "1" && summary[2].Split(',')[17] == "2", "continuous summary intervals");
+    }
+
+    private static void CheckProfileFailure()
+    {
+        var clock = new RecordingClock();
+        using var gate = new WriteGate();
+        var log = new PerformanceLog(clock, file =>
+        {
+            if (!file.Contains(".allocations-"))
+                return File.CreateText(file);
+            gate.Block();
+            throw new IOException("profile open");
+        });
+        string path = StartRecording(log);
+        log.Profile(true);
+        var listener = Sources(log).Listener;
+        gate.Release();
+        Until(() => log.ProfileError.Contains("profile open"), "visible allocation error");
+        Check(log.IsRecording && !log.HasError && !log.IsProfiling && Sources(log).Listener == null &&
+            !Scannable.MeasureAllocations && !Listening(listener), "allocation failure isolated");
+        log.RecordScan(TimeSpan.FromMilliseconds(3));
+        StopTwice(log);
+        Check(File.ReadAllLines(path)[1].Split(',')[12] == "3.000", "summary survives allocation failure");
     }
 
     private class GameStub : DispatchProxy
@@ -272,7 +400,10 @@ internal static partial class Program
         TextWriter Open(string path)
         {
             if (fail && failOnOpen && path.EndsWith(".scans.csv", StringComparison.Ordinal))
+            {
+                gate.Block();
                 throw new IOException("second open");
+            }
             return new TestWriter(path, () =>
             {
                 if (fail && !failOnOpen)
@@ -286,8 +417,11 @@ internal static partial class Program
 
         var log = new PerformanceLog(clock, Open, errors.Enqueue);
         string first = StartRecording(log);
+        log.Profile(true);
         var sources = Sources(log);
-        if (!failOnOpen)
+        if (failOnOpen)
+            gate.Release();
+        else
             clock.Tick();
         if (queueRestart)
         {

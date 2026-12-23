@@ -132,13 +132,16 @@ public class ScanMeasurementsTest
         Scannable.Measured += samples.Add;
         try
         {
+            Scannable.MeasureAllocations = true;
             var first = source.ScanAsync();
             Assert.IsFalse(first.IsCompleted);
             source.Pending.SetResult();
             await first;
             Assert.IsTrue(samples.Exists(s => s.Name == "Demo.AsyncWork" && s.Pending));
             Assert.IsTrue(samples.Exists(s => s.Name == "Demo.SyncWork" && s.SynchronousBytes >= 4096));
+            Scannable.MeasureAllocations = false;
             await source.ScanAsync();
+            Assert.IsTrue(samples.Exists(s => s.Name == "Demo.SyncWork" && s.SynchronousBytes is null));
             await source.ScanAsync();
             await source.ScanAsync();
             Assert.AreEqual(3, samples.FindAll(s => s.Failed).Count);
@@ -146,6 +149,7 @@ public class ScanMeasurementsTest
         }
         finally
         {
+            Scannable.MeasureAllocations = false;
             Scannable.Measured -= samples.Add;
         }
         int before = samples.Count;
