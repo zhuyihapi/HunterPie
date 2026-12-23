@@ -44,10 +44,9 @@ __pycache__/
 # Local image assets (keep XAML resources visible)
 /HunterPie.UI/Assets/**/Icons/
 
-# Packaging and Inno Setup output
+# Packaging output
 /deploy/*.zip
 /Scripts/deploy/*.zip
-/Installer/installer/
 
 # OS metadata
 .DS_Store
