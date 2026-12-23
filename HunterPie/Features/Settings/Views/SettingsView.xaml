@@ -95,6 +95,13 @@
                                             <Setter Property="Text" Value="● Stop"/>
                                             <Setter Property="Foreground" Value="{DynamicResource Brushes.HunterPie.Success}"/>
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding HasError}" Value="True">
+                                            <Setter Property="Text" Value="Retry Debug"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource Brushes.HunterPie.Error}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding RestartPending}" Value="True">
+                                            <Setter Property="Text" Value="Cancel restart"/>
+                                        </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </TextBlock.Style>

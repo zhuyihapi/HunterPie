@@ -35,6 +35,12 @@ Both Windows builds use `%LOCALAPPDATA%\HunterPie\config.json` for the current W
 
 On startup HunterPie copies missing settings from the folder containing `HunterPie.exe`. Existing AppData files take priority and the old files stay in place. If you extract the new build to a different folder, copy your old `config.json` next to the new executable before first launch to import it. Later upgrades reuse the AppData copy. Performance logs and cached monster icons stay in the application folder.
 
+### Local Debug recordings
+
+Debug is off by default. In Settings, select **Debug** to record and **Logs** to open the local `PerformanceLogs` folder. **Stop** detaches the recording sources immediately. While the last interval is being saved, selecting **Debug** queues one restart. **Cancel restart** withdraws it.
+
+On exit or restart, HunterPie waits up to three seconds for the summary, scanner and allocation CSVs to close. A write failure or timeout can leave incomplete files. During use, hover over **Retry Debug** for details. HunterPie also tries to record the error in `HunterPie_Log.txt`, allowing up to 100 ms extra on exit because the same drive may be unavailable.
+
 ## Tests and coverage
 
 The test count and coverage badges update after successful Windows checks on `main`. The count includes only passing Core suite tests. Coverage measures lines exercised by the Core tests across **Core, DI, Integrations, and Platforms**. WPF checks run separately. The desktop app and native code are excluded.

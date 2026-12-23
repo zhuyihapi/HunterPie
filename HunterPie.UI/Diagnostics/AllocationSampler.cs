@@ -11,6 +11,15 @@ namespace HunterPie.UI.Diagnostics;
 internal sealed class AllocationSampler : EventListener
 {
     private readonly Dictionary<string, int> _samples = new();
+    private volatile bool _stopped;
+
+    // End the event subscription immediately. The writer can still drain the
+    // buffered counts after the listener has been detached.
+    public override void Dispose()
+    {
+        _stopped = true;
+        base.Dispose();
+    }
 
     protected override void OnEventSourceCreated(EventSource source)
     {
@@ -30,7 +39,8 @@ internal sealed class AllocationSampler : EventListener
 
         // Never keep object addresses or event payloads. A tick is not an exact byte count.
         lock (_samples)
-            _samples[type] = _samples.GetValueOrDefault(type) + 1;
+            if (!_stopped)
+                _samples[type] = _samples.GetValueOrDefault(type) + 1;
     }
 
     public void Take(string timestamp, string game, TextWriter buffer)
