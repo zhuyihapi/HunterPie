@@ -411,38 +411,13 @@ public sealed class MHWildsMonster : CommonMonster
             offsets: AddressMap.GetOffsets("Monster::Ailments")
         );
 
-        IAsyncEnumerable<MHWildsAilment> ailments = Memory.ReadArrayOfPtrsSafeAsync<MHWildsAilment>(ailmentsArray, 30);
-
-        int index = 0;
-        await foreach (MHWildsAilment ailment in ailments)
-        {
-            bool isNewAilment = index >= _ailments.Count;
-
-            if (isNewAilment)
-            {
-                AilmentDefinition? definition = MonsterAilmentRepository.FindBy(GameType.Wilds, ailment.Id);
-
-                if (definition is null)
-                    continue;
-
-                _ailments.Add(new MHWildsMonsterAilment(definition.Value));
-            }
-
-            MHWildsMonsterAilment ailmentEntity = _ailments[index];
-
-            MHWildsBuildUp buildUp = await ailment.BuildUpPointer.Deref(Memory);
-
-            ailmentEntity.Update(ailment);
-            ailmentEntity.Update(buildUp);
-
-            if (isNewAilment)
-                this.Dispatch(
-                    toDispatch: _onNewAilmentFound,
-                    data: ailmentEntity
-                );
-            index++;
-        }
+        await WildsAilmentScan.ReadAsync(Memory, ailmentsArray, ApplyAilments);
     }
+
+    private void ApplyAilments(ReadOnlySpan<WildsAilmentScan.Sample> samples, bool complete) =>
+        WildsAilmentScan.Apply(_ailments, samples, complete,
+            id => MonsterAilmentRepository.FindBy(GameType.Wilds, id),
+            entity => this.Dispatch(toDispatch: _onNewAilmentFound, data: entity));
 
     [ScannableMethod]
     internal async Task GetPartsAsync()
