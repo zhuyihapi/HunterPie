@@ -14,7 +14,9 @@ namespace HunterPie.Core.Client.Configuration.Debug;
     dependsOnFeature: FeatureFlags.FEATURE_ADVANCED_DEV)]
 public class DevelopmentConfig : ISettings
 {
-    public Observable<bool> ProfileAllocationsOnDebugStart { get; set; } = true;
+    // Read the performance.6 key once. New profiles store the preference under Client.
+    [Newtonsoft.Json.JsonProperty("ProfileAllocationsOnDebugStart", NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    internal bool? LegacyProfileAllocations { get; set; }
 
     [ConfigurationProperty("DEV_OVERLAY_MANAGER_DEBUGGER_ENABLED", requiresRestart: false, group: CommonConfigurationGroups.DEVELOPMENT)]
     public Observable<bool> IsOverlayManagerDebugEnabled { get; set; } = false;

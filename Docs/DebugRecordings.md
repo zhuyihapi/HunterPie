@@ -2,7 +2,7 @@
 
 Debug is off by default. In Settings, select **Debug** to record and **Logs** to open the local `PerformanceLogs` folder. **Stop** detaches the recording sources immediately. While the last interval is being saved, selecting **Debug** queues one restart. **Cancel restart** withdraws it.
 
-**Profile allocations when Debug starts** is checked by default. Starting Debug, including a queued restart, begins one 30-minute capture. Clear the checkbox before starting for ordinary Debug with lower overhead and smaller logs. The saved preference affects the next recording only. Launching HunterPie starts neither recording nor profiling.
+**Client → Development → Profile allocations when Debug starts** is on by default. Starting Debug, including a queued restart, begins one 30-minute capture. Turn the switch off before starting for ordinary Debug with lower overhead and smaller logs. The saved preference affects the next recording only. Launching HunterPie starts neither recording nor profiling.
 
 While recording, Settings shows elapsed time and the output folder. Select **Profile allocations** to start a capture manually. **Renew** resets the countdown to 30 minutes in the same window. **End profile** or expiry detaches the listener and keeps Debug running. Starting again creates a new numbered file. Changing quests preserves the recording and countdown. **Stop** ends both.
 

@@ -16,6 +16,25 @@ namespace HunterPie.Tests;
 public class OfflineProfileTests
 {
     [TestMethod]
+    public void AllocationPreferenceSurvivesTheMoveToClientSettings()
+    {
+        var config = new V5Config();
+        var preference = config.Client.ProfileAllocationsOnDebugStart;
+        Assert.IsTrue(preference.Value);
+        JsonProvider.Populate("""{"Development":{"ProfileAllocationsOnDebugStart":false}}""", config);
+        Assert.IsFalse(preference.Value);
+
+        string saved = Save(config);
+        var json = JObject.Parse(saved);
+        Assert.IsFalse(json["Client"]!["ProfileAllocationsOnDebugStart"]!.Value<bool>());
+        Assert.IsNull(json["Development"]!["ProfileAllocationsOnDebugStart"]);
+        preference.Value = true;
+        JsonProvider.Populate(saved, config);
+        Assert.AreSame(preference, config.Client.ProfileAllocationsOnDebugStart);
+        Assert.IsFalse(preference.Value);
+    }
+
+    [TestMethod]
     public void ShippedSettingsCanBeMergedIntoEnglishCatalog()
     {
         static string[] Settings(string file) => XDocument.Load(file).Root!
@@ -31,6 +50,10 @@ public class OfflineProfileTests
 
         foreach (string file in Directory.EnumerateFiles(folder, "*.xml"))
         {
+            var profile = XDocument.Load(file).Root!.Element("Client")!.Element("Settings")!
+                .Elements("Setting").Single(s => s.Attribute("Id")!.Value == "DEV_PROFILE_ALLOCATIONS_ON_DEBUG_START");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(profile.Attribute("String")?.Value));
+            Assert.IsFalse(string.IsNullOrWhiteSpace(profile.Attribute("Description")?.Value));
             string[] unmatched = Settings(file).Except(english).ToArray();
             Assert.AreEqual(0, unmatched.Length, $"{Path.GetFileName(file)}: {string.Join(", ", unmatched)}");
         }
