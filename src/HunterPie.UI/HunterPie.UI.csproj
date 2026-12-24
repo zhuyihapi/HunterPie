@@ -676,7 +676,6 @@
   <ItemGroup>
     <Folder Include="Architecture\Converters\Localizations\" />
     <Folder Include="Controls\Notification\ViewModels\" />
-    <Folder Include="Controls\Paginating\Events\" />
     <Folder Include="Controls\Settings\Abnormality\Builders\" />
     <Folder Include="Overlay\Controls\Progress\" />
     <Folder Include="Overlay\Widgets\Activities\Wilds\ViewModels\" />
