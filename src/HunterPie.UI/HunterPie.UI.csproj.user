@@ -98,9 +98,6 @@
     <Compile Update="Controls\TextBox\SearchTextBox.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Update="Controls\TextBox\SecretTextBox.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
     <Compile Update="Controls\Text\LabeledText.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
@@ -308,9 +305,6 @@
     <Compile Update="Settings\Views\RangeConfigurationPropertyView.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Update="Settings\Views\SecretConfigurationPropertyView.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
     <Compile Update="Settings\Views\StringConfigurationPropertyView.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
@@ -416,9 +410,6 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Update="Controls\TextBox\SearchTextBox.xaml">
-      <SubType>Designer</SubType>
-    </Page>
-    <Page Update="Controls\TextBox\SecretTextBox.xaml">
       <SubType>Designer</SubType>
     </Page>
     <Page Update="Controls\Text\LabeledText.xaml">
@@ -614,9 +605,6 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Update="Settings\Views\RangeConfigurationPropertyView.xaml">
-      <SubType>Designer</SubType>
-    </Page>
-    <Page Update="Settings\Views\SecretConfigurationPropertyView.xaml">
       <SubType>Designer</SubType>
     </Page>
     <Page Update="Settings\Views\StringConfigurationPropertyView.xaml">
