@@ -19,4 +19,14 @@ public class V5Config : VersionedConfig
     public OverlayClientConfig Overlay { get; set; } = new();
 
     public DevelopmentConfig Development { get; set; } = new();
+
+    [System.Runtime.Serialization.OnDeserialized]
+    private void RestoreProfilingPreference(System.Runtime.Serialization.StreamingContext _)
+    {
+        if (Development.LegacyProfileAllocations is bool enabled)
+        {
+            Client.ProfileAllocationsOnDebugStart.Value = enabled;
+            Development.LegacyProfileAllocations = null;
+        }
+    }
 }

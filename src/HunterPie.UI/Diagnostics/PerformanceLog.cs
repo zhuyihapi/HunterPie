@@ -44,7 +44,7 @@ public sealed class PerformanceLog : Bindable
 
     public static PerformanceLog Current { get; } = new()
     {
-        ProfileOnStart = ClientConfig.Config.Development.ProfileAllocationsOnDebugStart
+        ProfileOnStart = ClientConfig.Config.Client.ProfileAllocationsOnDebugStart
     };
     public Observable<bool> ProfileOnStart { get; internal init; } = false;
     public static string Folder => ClientInfo.GetPathFor("PerformanceLogs");

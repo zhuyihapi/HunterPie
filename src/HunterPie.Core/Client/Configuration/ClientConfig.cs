@@ -64,6 +64,9 @@ public class ClientConfig : ISettings
     #region Development Settings
     [ConfigurationProperty("DEV_ENABLE_FEATURE_FLAG", requiresRestart: true, group: CommonConfigurationGroups.DEVELOPMENT)]
     public Observable<bool> EnableFeatureFlags { get; set; } = false;
+
+    [ConfigurationProperty("DEV_PROFILE_ALLOCATIONS_ON_DEBUG_START", group: CommonConfigurationGroups.DEVELOPMENT)]
+    public Observable<bool> ProfileAllocationsOnDebugStart { get; set; } = true;
     #endregion
 
     // Keep both persisted keys compatible with existing profiles and their WPF bindings.
