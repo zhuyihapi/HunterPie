@@ -9,9 +9,10 @@ namespace HunterPie.UI.Overlay.Widgets.Damage.Helpers;
 public static class PlayerConfigHelper
 {
     public static Color GetColorFromPlayer(GameProcessType game, int? slot, bool isSelf = false)
-    {
-        DamageMeterWidgetConfig config = ClientConfigHelper.GetOverlayConfigFrom(game).DamageMeterWidget;
+        => GetColorFromPlayer(ClientConfigHelper.GetOverlayConfigFrom(game).DamageMeterWidget, slot, isSelf);
 
+    internal static Color GetColorFromPlayer(DamageMeterWidgetConfig config, int? slot, bool isSelf = false)
+    {
         return isSelf
             ? config.PlayerSelf
             : slot switch

@@ -1,0 +1,13 @@
+variant,run,history,firstShowMs
+legacy,1,full,427.67
+legacy,1,rolling,8.75
+legacy,2,full,282.85
+legacy,2,rolling,8.01
+legacy,3,full,234.59
+legacy,3,rolling,8.65
+bounded,1,full,115.73
+bounded,1,rolling,8.63
+bounded,2,full,20.94
+bounded,2,rolling,7.35
+bounded,3,full,20.19
+bounded,3,rolling,12.86
