@@ -10,10 +10,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Shared/ProductionMappers.cs" Link="ProductionMappers.cs" />
     <!-- Exercise the same XML registrations and game data as client startup. -->
     <Compile Include="../../HunterPie/Domain/Interfaces/IInitializer.cs" Link="Startup/IInitializer.cs" />
-    <Compile Include="../../HunterPie/Internal/Initializers/ClientConfigMigrationInitializer.cs" Link="Startup/ClientConfigMigrationInitializer.cs" />
-    <Compile Include="../../HunterPie/Internal/Migrations/**/*.cs" Link="Startup/Migrations/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../../HunterPie/Internal/Initializers/MapperFactoryInitializer.cs" Link="Startup/MapperFactoryInitializer.cs" />
     <None Include="../../HunterPie/Game/**/MonsterData.xml"
           Link="Game/%(RecursiveDir)MonsterData.xml" CopyToOutputDirectory="PreserveNewest" />

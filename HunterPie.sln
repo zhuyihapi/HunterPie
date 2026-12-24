@@ -30,6 +30,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HunterPie.DI.Tests", "tests
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HunterPie.Platforms.Tests", "tests\HunterPie.Platforms.Tests\HunterPie.Platforms.Tests.csproj", "{B906BF16-D8EF-4A2E-9DF2-DF31C5FE976A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HunterPie.Tests", "tests\HunterPie.Tests\HunterPie.Tests.csproj", "{4BB82832-39C4-4418-BA07-E288E53E395E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -241,6 +243,24 @@ Global
 		{B906BF16-D8EF-4A2E-9DF2-DF31C5FE976A}.Release|x64.Build.0 = Release|Any CPU
 		{B906BF16-D8EF-4A2E-9DF2-DF31C5FE976A}.Release|x86.ActiveCfg = Release|Any CPU
 		{B906BF16-D8EF-4A2E-9DF2-DF31C5FE976A}.Release|x86.Build.0 = Release|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Debug|x64.Build.0 = Debug|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Debug|x86.Build.0 = Debug|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Deploy|Any CPU.ActiveCfg = Debug|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Deploy|Any CPU.Build.0 = Debug|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Deploy|x64.ActiveCfg = Debug|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Deploy|x64.Build.0 = Debug|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Deploy|x86.ActiveCfg = Debug|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Deploy|x86.Build.0 = Debug|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Release|x64.ActiveCfg = Release|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Release|x64.Build.0 = Release|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Release|x86.ActiveCfg = Release|Any CPU
+		{4BB82832-39C4-4418-BA07-E288E53E395E}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

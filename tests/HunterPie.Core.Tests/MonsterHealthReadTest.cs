@@ -1,3 +1,4 @@
+using HunterPie.TestSupport;
 using HunterPie.Core.Tests.Runtime;
 using HunterPie.Integrations.Datasources.Common.Entity.Enemy;
 using HunterPie.Integrations.Datasources.MonsterHunterRise.Definitions.Monster;

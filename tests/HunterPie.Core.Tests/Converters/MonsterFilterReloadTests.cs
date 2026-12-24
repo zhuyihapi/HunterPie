@@ -1,3 +1,4 @@
+using HunterPie.TestSupport;
 using HunterPie.Core.Client.Configuration.Games;
 using HunterPie.Core.Client.Configuration.Overlay.Monster;
 using HunterPie.Core.Game.Data.Definitions;

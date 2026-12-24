@@ -1,3 +1,4 @@
+using HunterPie.TestSupport;
 using HunterPie.Core.Client.Configuration.Enums;
 using HunterPie.Core.Client.Configuration.Games;
 using HunterPie.Core.Game.Data.Definitions;
@@ -7,14 +8,14 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 
-namespace HunterPie.Core.Tests.Client;
+namespace HunterPie.Tests;
 
 [TestClass]
 [DoNotParallelize]
 public class ShippedGameDataTests
 {
     // Use production registrations once, before the repositories cache their first lookup.
-    [ClassInitialize]
+    [AssemblyInitialize]
     public static Task Initialize(TestContext _) => ProductionMappers.EnsureInitializedAsync();
 
     [TestMethod]

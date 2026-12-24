@@ -2,7 +2,7 @@ using HunterPie.Internal.Initializers;
 using System;
 using System.Threading.Tasks;
 
-namespace HunterPie.Core.Tests;
+namespace HunterPie.TestSupport;
 
 internal static class ProductionMappers
 {
