@@ -11,7 +11,7 @@ This fork of [HunterPie](https://github.com/Haato3o/HunterPie-v2), a Windows ove
 
 HunterPie skips rendering work when the overlay is hidden, reduces repeated checks during Wilds monster scans, and batches automatic settings saves.
 
-Game detection, settings, and the overlay run locally. This build omits the automatic updater, online accounts, telemetry uploads, Discord Rich Presence and cloud save backups. The only network requests fetch missing monster icons from the HunterPie CDN and cache them locally.
+Game detection, settings, and the overlay run locally. This build omits the automatic updater, online accounts, telemetry uploads, Discord Rich Presence and cloud save backups. Home uses game posters from the HunterPie CDN. Missing monster icons are fetched from the CDN and cached locally.
 
 ### Performance in Monster Hunter Wilds
 
@@ -43,7 +43,7 @@ Download one Windows x64 ZIP from [Releases](https://github.com/zhuyihapi/Hunter
 
 ### Settings
 
-Both Windows builds use `%LOCALAPPDATA%\HunterPie\config.json` for the current Windows user. Paste `%LOCALAPPDATA%\HunterPie` into File Explorer to open the folder. Feature flags and local account settings live in its `internal` subfolder.
+Both Windows builds use `%LOCALAPPDATA%\HunterPie\config.json` for the current Windows user. Paste `%LOCALAPPDATA%\HunterPie` into File Explorer to open the folder. Feature flags live in its `internal` subfolder.
 
 On startup HunterPie copies missing settings from the folder containing `HunterPie.exe`. Existing AppData files take priority and the old files stay in place. If you extract the new build to a different folder, copy your old `config.json` next to the new executable before first launch to import it. Later upgrades reuse the AppData copy. Performance logs and cached monster icons stay in the application folder.
 
@@ -73,7 +73,7 @@ The badges update after successful Windows checks on `main`. The test count incl
 
 See [Windows test runs](https://github.com/zhuyihapi/HunterPie/actions/workflows/ci.yml) for summaries and per-suite TRX and Cobertura reports.
 
-With the .NET 10 SDK on Windows x64 and the Localization submodule initialized, run `pwsh -File Scripts/Test-Windows.ps1` from the repository root. To run one suite during development, pick the corresponding command.
+With the .NET 10 SDK on Windows x64 and the Localization submodule initialized, run `pwsh -File Scripts/Test-Windows.ps1` from the repository root. The script builds the managed projects once using `tests/Windows.slnf`, then runs up to three suites concurrently with separate results directories. Include new test projects in the filter. To run one suite during development, pick the corresponding command.
 
 ```powershell
 dotnet test tests/HunterPie.Core.Tests -c Release

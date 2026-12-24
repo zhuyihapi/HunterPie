@@ -45,13 +45,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Remove="GUI\Views\**" />
-    <EmbeddedResource Remove="GUI\Views\**" />
-    <None Remove="GUI\Views\**" />
-    <Page Remove="GUI\Views\**" />
-  </ItemGroup>
-
-  <ItemGroup>
     <AdditionalFiles Remove="app.manifest" />
   </ItemGroup>
 
@@ -89,24 +82,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Update="Features\Statistics\Details\Views\MonsterDetailsView.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
-    <Compile Update="Features\Statistics\Details\Views\QuestDetailsView.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
-    <Compile Update="Features\Statistics\Views\MonsterSummaryView.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
-    <Compile Update="Features\Statistics\Views\QuestStatisticsSummariesView.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
-    <Compile Update="Features\Statistics\Views\QuestStatisticsSummarySkeletonView.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
-    <Compile Update="Features\Statistics\Views\QuestStatisticsSummaryView.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
     <Compile Update="Properties\Resources.Designer.cs">
       <DesignTime>True</DesignTime>
       <AutoGen>True</AutoGen>
@@ -346,16 +321,29 @@
   <ItemGroup>
     <Folder Include="Features\Debug\Services\" />
     <Folder Include="Features\Settings\Factory\" />
-    <Folder Include="Features\Statistics\Details\Enums\" />
-    <Folder Include="Integrations\Poogie\Localization\Models\" />
-    <Folder Include="Integrations\Poogie\Patch\Models\" />
-    <Folder Include="Integrations\Poogie\Report\Models\" />
-    <Folder Include="Integrations\Poogie\Supporter\Models\" />
     <Folder Include="UI\Main\ViewModels\" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Translation Include="..\..\Localization\localization\*.xml" />
+  </ItemGroup>
+
+  <Target Name="PrepareLanguages" BeforeTargets="AssignTargetPaths"
+          Inputs="@(Translation);..\..\Scripts\OfflineLanguages.xslt"
+          Outputs="@(Translation->'$(IntermediateOutputPath)Languages\%(Filename)%(Extension)')">
+    <Error Condition="'@(Translation)' == ''" Text="Initialize the Localization submodule before building." />
+    <MakeDir Directories="$(IntermediateOutputPath)Languages" />
+    <XslTransformation XmlInputPaths="@(Translation)" XslInputPath="..\..\Scripts\OfflineLanguages.xslt"
+                       OutputPaths="@(Translation->'$(IntermediateOutputPath)Languages\%(Filename)%(Extension)')" />
+    <ItemGroup>
+      <Content Include="@(Translation->'$(IntermediateOutputPath)Languages\%(Filename)%(Extension)')"
+               Link="Languages\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
+               CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="PostBuild" AfterTargets="PostBuildEvent">
-    <Exec Command="xcopy &quot;$(MSBuildProjectDirectory)\..\..\Localization\localization\*.xml&quot; &quot;$(TargetDir)Languages\&quot; /D /E /I /F /Y&#xD;&#xA;del &quot;$(TargetDir)*.pdb&quot; /q&#xD;&#xA;del &quot;$(TargetDir)ref&quot; /q&#xD;&#xA;rmdir &quot;$(TargetDir)ref&quot;&#xD;&#xA;del &quot;$(TargetDir)*.dev.json&quot; /q&#xD;&#xA;echo &quot;Post-build event executed&quot;" />
+    <Exec Command="del &quot;$(TargetDir)*.pdb&quot; /q&#xD;&#xA;del &quot;$(TargetDir)ref&quot; /q&#xD;&#xA;rmdir &quot;$(TargetDir)ref&quot;&#xD;&#xA;del &quot;$(TargetDir)*.dev.json&quot; /q&#xD;&#xA;echo &quot;Post-build event executed&quot;" />
   </Target>
 
   <ProjectExtensions>

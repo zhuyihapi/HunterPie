@@ -18,8 +18,6 @@ public static class ClientInfo
         }
     }
 
-    public static bool IsOffline => true;
-
     public static string ClientPath => AppDomain.CurrentDomain.BaseDirectory;
 
     public static string PluginsPath => Path.Combine(ClientPath, "Modules");

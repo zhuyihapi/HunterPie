@@ -1,0 +1,13 @@
+{
+  "solution": {
+    "path": "../HunterPie.sln",
+    "projects": [
+      "tests\\HunterPie.UI.Tests\\HunterPie.UI.Tests.csproj",
+      "tests\\HunterPie.Core.Tests\\HunterPie.Core.Tests.csproj",
+      "tests\\HunterPie.Integrations.Tests\\HunterPie.Integrations.Tests.csproj",
+      "tests\\HunterPie.Tests\\HunterPie.Tests.csproj",
+      "tests\\HunterPie.Platforms.Tests\\HunterPie.Platforms.Tests.csproj",
+      "tests\\HunterPie.DI.Tests\\HunterPie.DI.Tests.csproj"
+    ]
+  }
+}

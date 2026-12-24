@@ -1,10 +1,6 @@
 ﻿using HunterPie.Domain.Interfaces;
-using HunterPie.Features.Patches.ViewModels;
-using HunterPie.Features.Patches.Views;
 using HunterPie.Features.Settings.ViewModels;
 using HunterPie.Features.Settings.Views;
-using HunterPie.Features.Statistics.Details.ViewModels;
-using HunterPie.Features.Statistics.Details.Views;
 using HunterPie.Features.Theme.ViewModels;
 using HunterPie.Features.Theme.Views;
 using HunterPie.UI.Controls.Settings.Abnormality.ViewModels;
@@ -31,9 +27,7 @@ internal class NavigationTemplatesInitializer : IInitializer
 
         NavigationProvider.Bind<ConsoleView, ConsoleViewModel>();
         NavigationProvider.Bind<SettingsView, SettingsViewModel>();
-        NavigationProvider.Bind<PatchesView, PatchesViewModel>();
         NavigationProvider.Bind<AbnormalityWidgetSettingsView, AbnormalityWidgetSettingsViewModel>();
-        NavigationProvider.Bind<QuestDetailsView, QuestDetailsViewModel>();
         NavigationProvider.Bind<MonsterConfigurationsView, MonsterConfigurationsViewModel>();
         NavigationProvider.Bind<ThemeHomeView, ThemeHomeViewModel>();
 

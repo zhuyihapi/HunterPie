@@ -56,9 +56,6 @@
     <Compile Update="Controls\Notification\Toast.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Update="Controls\Paginating\Pagination.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
     <Compile Update="Controls\Popup\SearchPopup.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
@@ -368,9 +365,6 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Update="Controls\Notification\Toast.xaml">
-      <SubType>Designer</SubType>
-    </Page>
-    <Page Update="Controls\Paginating\Pagination.xaml">
       <SubType>Designer</SubType>
     </Page>
     <Page Update="Controls\Popup\SearchPopup.xaml">
