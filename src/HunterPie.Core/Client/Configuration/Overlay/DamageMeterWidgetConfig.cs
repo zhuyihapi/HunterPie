@@ -94,6 +94,7 @@ public class DamageMeterWidgetConfig : IWidgetSettings, ISettings
 
     [Obsolete]
     public Observable<bool> IsPlotSlidingWindowEnabled { get; set; } = true;
+    public bool ShouldSerializeIsPlotSlidingWindowEnabled() => false;
 
     [ConfigurationProperty("DAMAGE_METER_DAMAGE_PLOT_STRATEGY_STRING", group: CommonConfigurationGroups.DAMAGE_PLOT)]
     [ConfigurationConditional(name: nameof(ShouldShowPlots), withValue: true)]
