@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../HunterPie.Core.Tests/WildsPartFixture.cs" Link="Fixture.cs" />
+    <Compile Include="../../tests/HunterPie.Core.Tests/WildsPartFixture.cs" Link="Fixture.cs" />
     <ProjectReference Include="../../HunterPie.Integrations/HunterPie.Integrations.csproj" />
     <ProjectReference Include="../../HunterPie.Platforms/HunterPie.Platforms.csproj" />
   </ItemGroup>

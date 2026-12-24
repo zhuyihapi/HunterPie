@@ -5,7 +5,7 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../HunterPie/Features/Settings/ViewModels/*.cs" Link="Settings/%(Filename)%(Extension)" />
-    <ProjectReference Include="../HunterPie.UI/HunterPie.UI.csproj" />
+    <Compile Include="../../HunterPie/Features/Settings/ViewModels/*.cs" Link="Settings/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../HunterPie.UI/HunterPie.UI.csproj" />
   </ItemGroup>
 </Project>
