@@ -14,8 +14,6 @@ using HunterPie.UI.Architecture.Colors;
 using HunterPie.UI.Overlay.ViewModels;
 using HunterPie.UI.Overlay.Widgets.Damage.Helpers;
 using HunterPie.UI.Overlay.Widgets.Damage.ViewModels;
-using LiveCharts;
-using LiveCharts.Defaults;
 using LiveCharts.Wpf;
 using System;
 using System.Collections.Concurrent;
@@ -43,6 +41,7 @@ public class DamageMeterControllerV2 : IContextHandler
 
     private readonly ConcurrentDictionary<IPartyMember, PartyMemberContext> _members = new();
     private readonly ConcurrentDictionary<IPartyMember, PetViewModel> _pets = new();
+    private IQuest? _observedQuest;
     private int _windowSecondsCount;
 
     public DamageMeterControllerV2(
@@ -87,8 +86,7 @@ public class DamageMeterControllerV2 : IContextHandler
         _config.PlotSamplingInSeconds.PropertyChanged += OnPlotSlidingWindowChange;
         _config.ShowOnlySelf.PropertyChanged += OnShowOnlySelfChange;
 
-        if (_context.Game.Quest is { } quest)
-            quest.OnDeathCounterChange += OnDeathCounterChange;
+        ObserveQuest(_context.Game.Quest);
     }
 
     public void UnhookEvents()
@@ -107,8 +105,16 @@ public class DamageMeterControllerV2 : IContextHandler
         foreach (IPartyMember member in _members.Keys)
             HandleMemberLeave(member);
 
-        if (_context.Game.Quest is { } quest)
-            quest.OnDeathCounterChange -= OnDeathCounterChange;
+        ObserveQuest(null);
+    }
+
+    private void ObserveQuest(IQuest? quest)
+    {
+        if (_observedQuest != null)
+            _observedQuest.OnDeathCounterChange -= OnDeathCounterChange;
+        _observedQuest = quest;
+        if (quest != null)
+            quest.OnDeathCounterChange += OnDeathCounterChange;
     }
 
     private void OnShowOnlySelfChange(object? sender, PropertyChangedEventArgs e) => _viewModel.UIThread.BeginInvoke(
@@ -118,7 +124,7 @@ public class DamageMeterControllerV2 : IContextHandler
             _members.Values.ForEach(it =>
             {
                 it.ViewModel.IsVisible = it.ViewModel.IsUser || !shouldHideOthers;
-                it.Plots.Visibility = it.ViewModel.IsVisible
+                it.Plot.Series.Visibility = it.ViewModel.IsVisible
                     ? Visibility.Visible
                     : Visibility.Collapsed;
             });
@@ -139,13 +145,8 @@ public class DamageMeterControllerV2 : IContextHandler
     {
         _viewModel.UIThread.BeginInvoke(() =>
         {
-            foreach (IPartyMember member in _members.Keys)
-            {
-                member.OnDamageDealt -= OnDamageDealt;
-                member.OnWeaponChange -= OnWeaponChange;
-            }
-
-            _members.Clear();
+            ObserveQuest(null);
+            ClearMembers();
             _pets.Clear();
 
             _viewModel.TimeElapsed = e.TimeElapsed.TotalSeconds;
@@ -163,7 +164,7 @@ public class DamageMeterControllerV2 : IContextHandler
             _widgetContext.ViewModel = _viewModel;
 
             _pets.Clear();
-            _members.Clear();
+            ClearMembers();
             _viewModel.Players.Clear();
             _viewModel.Pets.Members.Clear();
             _logger.CatchAndLog(_viewModel.Series.Clear);
@@ -171,7 +172,7 @@ public class DamageMeterControllerV2 : IContextHandler
             foreach (IPartyMember member in _context.Game.Player.Party.Members)
                 HandleMemberJoin(member);
 
-            e.OnDeathCounterChange += OnDeathCounterChange;
+            ObserveQuest(e);
             _viewModel.MaxDeaths = e.MaxDeaths;
             _viewModel.Deaths = e.Deaths;
 
@@ -188,7 +189,7 @@ public class DamageMeterControllerV2 : IContextHandler
         {
             _widgetContext.ViewModel = _viewModel;
 
-            _members.Clear();
+            ClearMembers();
             _viewModel.Players.Clear();
             _viewModel.Pets.Members.Clear();
             _logger.CatchAndLog(_viewModel.Series.Clear);
@@ -310,6 +311,7 @@ public class DamageMeterControllerV2 : IContextHandler
             isSelf: member.IsMyself
         );
         bool isVisible = !_config.ShowOnlySelf || member.IsMyself;
+        var line = BuildPlayerPlots(member.Name, playerColor);
         var memberContext = new PartyMemberContext
         {
             ViewModel = new PlayerViewModel(_config)
@@ -325,11 +327,8 @@ public class DamageMeterControllerV2 : IContextHandler
                 RawDamage = isPlayer ? member.Status?.RawDamage : null,
                 ElementalDamage = isPlayer ? member.Status?.ElementalDamage : null,
             },
-            Plots = BuildPlayerPlots(
-                name: member.Name,
-                color: playerColor,
-                isVisible: isVisible
-            ),
+            Plot = new DamagePlot(line),
+            Status = isPlayer ? member.Status : null,
             JoinedAt = _context.Game.TimeElapsed,
             FirstHitAt = member.Damage > 0
                 ? _context.Game.TimeElapsed
@@ -340,11 +339,14 @@ public class DamageMeterControllerV2 : IContextHandler
         if (!_members.TryAdd(member, memberContext))
             return;
 
+        _viewModel.Series.Add(line);
+        if (!isVisible)
+            line.Visibility = Visibility.Collapsed;
         _viewModel.Players.Add(memberContext.ViewModel);
 
         member.OnDamageDealt += OnDamageDealt;
         member.OnWeaponChange += OnWeaponChange;
-        if (isPlayer && member.Status is { } status)
+        if (memberContext.Status is { } status)
         {
             status.AffinityChanged += memberContext.OnAffinityChanged;
             status.RawDamageChanged += memberContext.OnRawDamageChanged;
@@ -354,26 +356,37 @@ public class DamageMeterControllerV2 : IContextHandler
         _logger.Debug($"added player {member.Name} | {memberContext.JoinedAt} to party [{member.GetHashCode():X08}]");
     }
 
-    private void RemoveMember(IPartyMember member)
+    private void ClearMembers()
+    {
+        foreach (var (member, context) in _members)
+            DetachMember(member, context);
+        _members.Clear();
+        _windowSecondsCount = 0;
+    }
+
+    private void DetachMember(IPartyMember member, PartyMemberContext memberCtx)
     {
         member.OnDamageDealt -= OnDamageDealt;
         member.OnWeaponChange -= OnWeaponChange;
-
-        if (!_members.Remove(member, out PartyMemberContext? memberCtx))
-            return;
-
-        if (member.Status is { } status)
+        if (memberCtx.Status is { } status)
         {
             status.AffinityChanged -= memberCtx.OnAffinityChanged;
             status.RawDamageChanged -= memberCtx.OnRawDamageChanged;
             status.ElementalDamageChanged -= memberCtx.OnElementalDamageChanged;
         }
+    }
 
+    private void RemoveMember(IPartyMember member)
+    {
+        if (!_members.TryRemove(member, out PartyMemberContext? memberCtx))
+            return;
+
+        DetachMember(member, memberCtx);
         if (_viewModel.Players.Contains(memberCtx.ViewModel))
             _viewModel.Players.Remove(memberCtx.ViewModel);
 
-        if (_viewModel.Series.Contains(memberCtx.Plots))
-            _logger.CatchAndLog(() => _viewModel.Series.Remove(memberCtx.Plots));
+        if (_viewModel.Series.Contains(memberCtx.Plot.Series))
+            _logger.CatchAndLog(() => _viewModel.Series.Remove(memberCtx.Plot.Series));
 
         _logger.Debug($"removed player {member.Name} from party [{member.GetHashCode():X08}]");
     }
@@ -417,9 +430,6 @@ public class DamageMeterControllerV2 : IContextHandler
         double maxAxisY = 5;
         foreach ((IPartyMember member, PartyMemberContext memberCtx) in _members)
         {
-            if (memberCtx.Plots.Values is not ChartValues<ObservablePoint> chartValues)
-                continue;
-
             memberCtx.ViewModel.Bar.Percentage = totalDamage > 0
                 ? member.Damage / totalDamage * 100
                 : 0;
@@ -431,13 +441,9 @@ public class DamageMeterControllerV2 : IContextHandler
             memberCtx.ViewModel.IsIncreasing = newDps > memberCtx.ViewModel.DPS;
             memberCtx.ViewModel.DPS = newDps;
 
-            ObservablePoint point = CalculatePointByConfiguredStrategy(memberCtx, plotSampleRate);
-            chartValues.Add(point);
-
-            if (shouldDiscardOldPlots)
-                ClearOldPoints(chartValues, plottingWindowSize);
-
-            maxAxisY = Math.Max(maxAxisY, chartValues.MaxBy(it => it.Y)?.Y ?? 0);
+            Point point = CalculatePointByConfiguredStrategy(memberCtx, plotSampleRate);
+            memberCtx.Plot.Append(point, shouldDiscardOldPlots ? plottingWindowSize : double.PositiveInfinity);
+            maxAxisY = Math.Max(maxAxisY, memberCtx.Plot.Maximum);
         }
 
         _viewModel.MaxPlotValue = maxAxisY;
@@ -450,22 +456,6 @@ public class DamageMeterControllerV2 : IContextHandler
 
         foreach ((IPartyMember pet, PetViewModel viewModel) in _pets)
             viewModel.DamageBar.Percentage = pet.Damage / totalDamage * 100;
-    }
-
-    private void ClearOldPoints(ChartValues<ObservablePoint> chart, double plottingWindowSize)
-    {
-        bool isAboveConfiguredWindowSize;
-
-        do
-        {
-            ObservablePoint point = chart[0];
-            isAboveConfiguredWindowSize = (_viewModel.TimeElapsed - point.X) > plottingWindowSize;
-
-            if (!isAboveConfiguredWindowSize)
-                break;
-
-            chart.RemoveAt(0);
-        } while (isAboveConfiguredWindowSize);
     }
 
     private double CalculateDpsByConfiguredStrategy(PartyMemberContext memberContext)
@@ -482,7 +472,7 @@ public class DamageMeterControllerV2 : IContextHandler
         return memberContext.ViewModel.Damage / timeElapsed;
     }
 
-    private ObservablePoint CalculatePointByConfiguredStrategy(PartyMemberContext context, double plotSampleSize)
+    private Point CalculatePointByConfiguredStrategy(PartyMemberContext context, double plotSampleSize)
     {
         double GetSlidingWindow()
         {
@@ -498,15 +488,13 @@ public class DamageMeterControllerV2 : IContextHandler
             _ => throw new NotImplementedException(),
         };
 
-        return new ObservablePoint(_viewModel.TimeElapsed, damage);
+        return new Point(_viewModel.TimeElapsed, damage);
     }
 
-    private Series BuildPlayerPlots(string name, string color, bool isVisible)
+    private static LineSeries BuildPlayerPlots(string name, string color)
     {
-        ChartValues<ObservablePoint> points = new();
-
         var actualColor = (Color)ColorConverter.ConvertFromString(color);
-        var series = new LineSeries
+        return new LineSeries
         {
             Title = name,
             Stroke = new SolidColorBrush(actualColor),
@@ -517,17 +505,8 @@ public class DamageMeterControllerV2 : IContextHandler
                 )
             ),
             PointGeometry = null,
-            Values = points,
             StrokeThickness = 1,
             LineSmoothness = 0,
         };
-
-        _viewModel.Series.Add(series);
-
-        // Set Visibility AFTER adding to chart to avoid NullReferenceException in LiveCharts
-        if (!isVisible)
-            series.Visibility = Visibility.Collapsed;
-
-        return series;
     }
 }
