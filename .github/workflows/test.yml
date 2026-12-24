@@ -1,0 +1,42 @@
+name: Windows tests
+on:
+  workflow_call:
+    outputs:
+      passed:
+        description: Number of passing Core tests
+        value: ${{ jobs.tests.outputs.passed }}
+      coverage:
+        description: Core suite line coverage percentage
+        value: ${{ jobs.tests.outputs.coverage }}
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    outputs:
+      passed: ${{ steps.checks.outputs.passed }}
+      coverage: ${{ steps.checks.outputs.coverage }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build client and run Core and WPF checks
+        id: checks
+        run: ./Scripts/Test-Windows.ps1 -Results "$env:RUNNER_TEMP/results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: core-coverage
+          path: |
+            ${{ runner.temp }}/results/**/*.xml
+            ${{ runner.temp }}/results/**/*.trx
+      - name: Check formatting
+        continue-on-error: true
+        run: dotnet format HunterPie/HunterPie.csproj --verify-no-changes --no-restore

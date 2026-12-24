@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   verify:
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/test.yml
   package:
     needs: verify
     runs-on: windows-latest
