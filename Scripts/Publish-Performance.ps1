@@ -31,8 +31,6 @@ try {
         if ($LASTEXITCODE) { throw 'dotnet publish failed.' }
         $testFiles = Get-ChildItem $stage -File -Recurse | Where-Object Name -Match '^(HunterPie(\.\w+)?\.Tests\.|testhost\.|Microsoft\.(VisualStudio\.TestPlatform|TestPlatform)\.|coverlet\.)'
         if ($testFiles) { throw "Test dependencies found in $variant package." }
-        $languages = New-Item -ItemType Directory "$stage\Languages" -Force
-        Copy-Item Localization/localization/*.xml -Destination $languages.FullName
         foreach ($file in 'HunterPie.exe','HunterPie.dll','HunterPie.runtimeconfig.json','HunterPie.deps.json','Languages\en-us.xml','Languages\zh-cn.xml','Game\Rise\Data\MonsterData.xml','Address','Assets','Themes') {
             if (!(Test-Path "$stage\$file")) { throw "Missing $file" }
         }

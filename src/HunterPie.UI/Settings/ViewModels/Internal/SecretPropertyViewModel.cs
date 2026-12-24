@@ -1,8 +1,0 @@
-﻿using HunterPie.Core.Settings.Types;
-
-namespace HunterPie.UI.Settings.ViewModels.Internal;
-
-internal class SecretPropertyViewModel(Secret secret) : ConfigurationPropertyViewModel
-{
-    public Secret Secret { get; } = secret;
-}

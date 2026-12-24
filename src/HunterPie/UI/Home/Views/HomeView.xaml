@@ -12,43 +12,6 @@
              d:DataContext="{d:DesignInstance viewModels:HomeViewModel}">
     <viewer:SmoothScrollViewer>
         <StackPanel Margin="5">
-            <!-- News section -->
-            <Border Background="{DynamicResource Brushes.HunterPie.Background.Secondary}"
-                    BorderThickness="1"
-                    BorderBrush="{DynamicResource Brushes.HunterPie.Border}"
-                    CornerRadius="5"
-                    Padding="5"
-                    Visibility="Collapsed">
-                <display:Section Title="News"
-                                 Foreground="{DynamicResource Brushes.HunterPie.Foreground.Secondary}">
-                    <display:Carousel d:ItemsSource="{d:SampleData ItemCount=5}"
-                                      ItemsSource="{Binding News, Mode=OneWay}"
-                                      MaxHeight="200"
-                                      MaxWidth="1000"
-                                      Duration="0:0:10">
-                        <display:Carousel.ItemTemplate>
-                            <DataTemplate DataType="{x:Type viewModels:HomeNewsItemViewModel}">
-                                <Grid>
-                                    <Image Source="{Binding Banner, Mode=OneWay}"
-                                           Stretch="UniformToFill" 
-                                           HorizontalAlignment="Center" 
-                                           VerticalAlignment="Center"
-                                           Opacity="0.5">
-                                        <Image.Effect>
-                                            <BlurEffect Radius="30"
-                                                        RenderingBias="Performance"/>
-                                        </Image.Effect>
-                                    </Image>
-                                    <Image Source="{Binding Banner, Mode=OneWay}"/>
-                    
-                                </Grid>
-                
-                            </DataTemplate>
-                        </display:Carousel.ItemTemplate>
-                    </display:Carousel>
-                </display:Section>
-            </Border>
-            
             <Border Background="{DynamicResource Brushes.HunterPie.Background.Secondary}"
                     BorderThickness="1"
                     BorderBrush="{DynamicResource Brushes.HunterPie.Border}"

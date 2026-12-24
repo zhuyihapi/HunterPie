@@ -12,7 +12,6 @@ internal class DefaultFeatureFlags
         { FeatureFlags.FEATURE_NATIVE_LOGGER, new NativeLoggerFeature() },
         { FeatureFlags.FEATURE_METRICS_WIDGET, new Feature() },
         { FeatureFlags.FEATURE_ADVANCED_DEV, new Feature() },
-        { FeatureFlags.FEATURE_IN_APP_NOTIFICATIONS, new Feature() },
     };
 
     public IReadOnlyDictionary<string, IFeature> ReadOnlyFlags => Flags;
