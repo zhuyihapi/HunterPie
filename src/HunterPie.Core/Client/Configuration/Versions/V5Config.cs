@@ -1,6 +1,7 @@
 ﻿using HunterPie.Core.Client.Configuration.Debug;
 using HunterPie.Core.Client.Configuration.Games;
 using HunterPie.Core.Client.Configuration.Overlay;
+using System.Runtime.Serialization;
 
 namespace HunterPie.Core.Client.Configuration.Versions;
 
@@ -20,8 +21,8 @@ public class V5Config : VersionedConfig
 
     public DevelopmentConfig Development { get; set; } = new();
 
-    [System.Runtime.Serialization.OnDeserialized]
-    private void RestoreProfilingPreference(System.Runtime.Serialization.StreamingContext _)
+    [OnDeserialized]
+    private void RestoreProfilingPreference(StreamingContext _)
     {
         if (Development.LegacyProfileAllocations is bool enabled)
         {
