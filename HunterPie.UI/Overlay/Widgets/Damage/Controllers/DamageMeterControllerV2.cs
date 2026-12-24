@@ -266,7 +266,7 @@ public class DamageMeterControllerV2 : IContextHandler
             return;
 
         ObservableColor color = PlayerConfigHelper.GetColorFromPlayer(
-            game: _context.Process.Type,
+            config: _config,
             slot: Math.Max(pet.Slot - 5, 0),
             isSelf: pet.IsMyself
         );
@@ -306,7 +306,7 @@ public class DamageMeterControllerV2 : IContextHandler
         bool isPlayer = member.Type == MemberType.Player;
 
         ObservableColor playerColor = PlayerConfigHelper.GetColorFromPlayer(
-            game: _context.Process.Type,
+            config: _config,
             slot: isPlayer ? member.Slot : null,
             isSelf: member.IsMyself
         );
