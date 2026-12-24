@@ -2,6 +2,10 @@ using HunterPie.Integrations.Datasources.MonsterHunterWilds.Definitions.Monster;
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Game;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using HunterPie.Core.Game.Enums;
+using HunterPie.Platforms.Windows.Memory;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -83,6 +87,80 @@ public class WildsTraceTest
         trace.Health(delayed, 75, 100);
         trace.Health(delayed, 74, 100);
         Assert.AreEqual(WildsReason.ValidHealth, trace.Take()!.Single().Reason);
+    }
+
+    [TestMethod]
+    public async Task StrictLockOnRequiresTwoReadableNonzeroIdentities()
+    {
+        if (!OperatingSystem.IsWindows() || IntPtr.Size != 8)
+            Assert.Inconclusive("Wilds runs on Windows x64");
+
+        await ProductionMappers.EnsureInitializedAsync();
+        using var process = Process.GetCurrentProcess();
+        var memory = new WindowsMemory(process.Handle);
+        var trace = new WildsTrace(TimeProvider.System);
+        nint block = Marshal.AllocHGlobal(3 * IntPtr.Size);
+        nint manager = block + IntPtr.Size;
+        nint slot = manager + IntPtr.Size;
+        try
+        {
+            using var monster = new MHWildsMonster(null!, new ScanLifecycleTests.ManualService(), block,
+                new() { Id = 7, IsEnabled = 1 }, null!, new MonsterNameTests.Catalog(), new());
+            var changes = new List<Target>();
+            monster.OnTargetChange += (_, _) => changes.Add(monster.Target);
+            trace.Start();
+            monster.BindTrace(new WildsStage(9), block, false);
+            trace.Take();
+
+            async Task Read(int context, int camera, Target expected, nint? chain = null)
+            {
+                Marshal.WriteIntPtr(block, context);
+                Marshal.WriteIntPtr(manager, chain ?? slot);
+                Marshal.WriteIntPtr(slot, camera);
+                await monster.ReadLockOnAsync(memory, [0], manager, [0]);
+                Assert.AreEqual(expected, monster.Target);
+            }
+
+            await Read(0, 0, Target.None);
+            await Read(0, 2, Target.None);
+            Assert.AreEqual(0, changes.Count);
+            CollectionAssert.AreEqual(new[] { WildsReason.ContextUnavailable, WildsReason.CameraEmpty,
+                WildsReason.TargetUnavailable, WildsReason.CameraTarget },
+                trace.Take()!.Select(r => r.Reason).ToArray());
+
+            await Read(1, 1, Target.Self);
+            await Read(1, 0, Target.None);
+            await Read(1, 2, Target.Another);
+            await Read(1, 1, Target.Self);
+            await Read(0, 1, Target.None);
+            await Read(1, 1, Target.Self);
+            await Read(1, 1, Target.None, chain: 0);
+            await Read(1, 1, Target.None, chain: 1);
+            var rows = trace.Take()!;
+            CollectionAssert.AreEqual(new[] { WildsReason.TargetSelf, WildsReason.TargetNone,
+                WildsReason.TargetOther, WildsReason.TargetSelf, WildsReason.TargetUnavailable,
+                WildsReason.TargetSelf, WildsReason.TargetUnavailable },
+                rows.Where(r => r.Step == WildsStep.LockOn).Select(r => r.Reason).ToArray());
+            CollectionAssert.AreEqual(new[] { WildsReason.CameraEmpty, WildsReason.CameraTarget,
+                WildsReason.CameraChainUnavailable, WildsReason.CameraReadFailed },
+                rows.Where(r => r.Step == WildsStep.LockOnCamera).Select(r => r.Reason).ToArray());
+
+            await Read(1, 1, Target.None, chain: 1);
+            Assert.IsNull(trace.Take());
+            await Read(1, 1, Target.Self);
+            trace.Take();
+            for (int i = 0; i < 20; i++)
+                await Read(1, 1, Target.Self);
+            Assert.IsNull(trace.Take());
+            await Read(1, 2, Target.Another);
+            CollectionAssert.AreEqual(new[] { Target.Self, Target.None, Target.Another, Target.Self,
+                Target.None, Target.Self, Target.None, Target.Self, Target.Another }, changes);
+        }
+        finally
+        {
+            trace.Stop();
+            Marshal.FreeHGlobal(block);
+        }
     }
 
     [DataTestMethod]

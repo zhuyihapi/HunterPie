@@ -2,6 +2,7 @@
 using HunterPie.Core.Client.Configuration.Enums;
 using HunterPie.Core.Client.Localization;
 using HunterPie.Core.Domain;
+using HunterPie.Core.Domain.Memory;
 using HunterPie.Core.Domain.Process.Entity;
 using HunterPie.Core.Extensions;
 using HunterPie.Core.Game.Data.Definitions;
@@ -367,26 +368,37 @@ public sealed class MHWildsMonster : CommonMonster
     }
 
     [ScannableMethod]
-    internal async Task GetTargetAsync()
+    internal Task GetTargetAsync() => ReadLockOnAsync(Memory, AddressMap.GetOffsets("Monster::Context"),
+        AddressMap.GetAbsolute("Game::CameraManager"), AddressMap.GetOffsets("Camera::Monster::Target"));
+
+    internal async Task ReadLockOnAsync(IMemoryReaderAsync memory, int[] contextOffsets,
+        nint cameraManager, int[] targetOffsets)
     {
-        nint monsterContextAddress = await Memory.ReadPtrAsync(
-            address: _address,
-            offsets: AddressMap.GetOffsets("Monster::Context")
-        );
-        nint targetAddress = await Memory.DerefAsync<nint>(
-            address: AddressMap.GetAbsolute("Game::CameraManager"),
-            offsets: AddressMap.GetOffsets("Camera::Monster::Target")
-        );
+        nint context = await memory.ReadPtrAsync(_address, contextOffsets);
+        // DerefAsync returns default for a broken chain. Only a complete final
+        // pointer read can establish that the camera actually has no target.
+        nint slot = await memory.ReadAsync(cameraManager, targetOffsets);
+        nint[]? values = slot == 0 ? null : await memory.TryReadArrayAsync<nint>(slot, 1);
+        nint? camera = values is [var value] ? value : null;
+        Target resolved = context == 0 || camera is null or 0 ? Target.None :
+            camera == context ? Target.Self : Target.Another;
 
-        bool isTarget = monsterContextAddress == targetAddress;
-
-        Target = (isTarget, targetAddress) switch
+        if (WildsTrace.Current is { } trace)
         {
-            (true, _) => Target.Self,
-            (false, 0) => Target.None,
-            (false, _) => Target.Another
-        };
-        WildsTrace.Current?.TargetState(TraceEntity, Target, adapted: false);
+            var entity = TraceEntity;
+            trace.Observe(entity, WildsStep.LockOnContext,
+                context == 0 ? WildsReason.ContextUnavailable : WildsReason.ContextValid);
+            trace.Observe(entity, WildsStep.LockOnCamera, slot == 0 ? WildsReason.CameraChainUnavailable :
+                camera == null ? WildsReason.CameraReadFailed :
+                camera == 0 ? WildsReason.CameraEmpty : WildsReason.CameraTarget);
+            if (context == 0 || camera == null)
+                trace.Observe(entity, WildsStep.LockOn, WildsReason.TargetUnavailable);
+            else
+                trace.TargetState(entity, resolved, adapted: false);
+        }
+
+        // Strict lock-on has no grace period. Drop a stale match immediately.
+        Target = resolved;
     }
 
     [ScannableMethod]
