@@ -46,7 +46,7 @@ try {
         $licenses = New-Item -ItemType Directory "$stage\Licenses"
         Copy-Item LICENSES/*.txt -Destination $licenses.FullName
         Copy-Item Localization/LICENSE "$licenses\Localization.txt"
-        $nuget = (Get-Content HunterPie/obj/project.assets.json -Raw | ConvertFrom-Json -AsHashtable).packageFolders.Keys | Select-Object -First 1
+        $nuget = (Get-Content src/HunterPie/obj/project.assets.json -Raw | ConvertFrom-Json -AsHashtable).packageFolders.Keys | Select-Object -First 1
         if ($standalone) {
             $runtime = (Get-Content "$stage\HunterPie.runtimeconfig.json" -Raw | ConvertFrom-Json).runtimeOptions.includedFrameworks[0].version
             foreach ($pack in 'microsoft.netcore.app.runtime.win-x64','microsoft.windowsdesktop.app.runtime.win-x64') {
