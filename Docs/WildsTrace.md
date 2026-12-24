@@ -1,6 +1,6 @@
 # Investigating a missing Wilds health bar
 
-Turn on **Settings > Debug** before entering the stage. Reproduce the problem, select **Stop**, then **Logs**. Allocation profiling is optional. Follow the [recording index](../README.md#reading-and-keeping-recordings) for the `events` stream. No event file is created without observations. The recorder stays local and uses the same rotation, flush and cleanup policy as the summary.
+Turn on **Settings > Debug** before entering the stage. Reproduce the problem, select **Stop**, then **Logs**. Allocation profiling is optional. Follow the [recording index](DebugRecordings.md#reading-and-keeping-recordings) for the `events` stream. No event file is created without observations. The recorder stays local and uses the same rotation, flush and cleanup policy as the summary.
 
 Read rows in segment order. `utc` and `last_utc` are the first and last observation times in a group. Time ranges for different steps can overlap. Use the recording stem, `stage_epoch` and `entity` together. A new entry into the same numeric stage receives a new epoch. Entity keys are local sequence numbers. Zero denotes a stage-wide observation or a loss count. A blank monster ID means it was unavailable. The trace does not include names, account IDs, target keys, process addresses or raw memory.
 
