@@ -6,6 +6,7 @@ using HunterPie.Core.Game.Entity.Player;
 using HunterPie.Core.Domain;
 using HunterPie.Core.Domain.Enums;
 using HunterPie.UI.Diagnostics;
+using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Game;
 using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -336,6 +337,56 @@ internal static partial class Program
         }
     }
 
+    private static void CheckHistoryReporter()
+    {
+        using var sink = new WriteGate();
+        using var writer = new WriteGate();
+        var messages = new ConcurrentQueue<string>();
+        var log = new PerformanceLog(new RecordingClock(), path => new TestWriter(path, writer.Block),
+            historySink: message =>
+            {
+                messages.Enqueue(message);
+                sink.Block();
+                throw new IOException("history sink");
+            });
+        try
+        {
+            string first = StartRecording(log);
+            WildsTrace.Current!.Damage.RejectNpc();
+            Task closing = log.Stop();
+            log.Toggle();
+            Check(log.RestartPending, "restart queued behind recording writer");
+            writer.Release();
+            Until(() => sink.Entered && log.IsRecording, "restart while history sink is blocked");
+            Check(closing.IsCompletedSuccessfully, "history sink does not hold Stop");
+            CheckClosed(first);
+            string next = Path.Combine(log.OutputFolder, log.Status);
+            for (int i = 0; i < 3; i++)
+            {
+                WildsTrace.Current!.Damage.RejectNpc();
+                StopTwice(log);
+                CheckClosed(next);
+                log.Toggle();
+                Until(() => log.IsRecording, "dispatcher restarted recording");
+                next = Path.Combine(log.OutputFolder, log.Status);
+            }
+            WildsTrace.Current!.Damage.RejectNpc();
+            WildsTrace.Current!.Damage.RejectNpc();
+            log.StopForExit();
+            Check(log.Completion.IsCompletedSuccessfully && messages.Count == 1,
+                "one blocked history worker across restarts and exit");
+            CheckClosed(next);
+        }
+        finally
+        {
+            writer.Release();
+            sink.Release();
+        }
+        Until(() => messages.Count >= 2, "history drain after sink exception");
+        Check(messages.Count == 2 && messages.Last().EndsWith("=2", StringComparison.Ordinal),
+            "only the latest waiting history batch survives");
+    }
+
     private static void CheckBlockedReporter()
     {
         var clock = new RecordingClock();
@@ -537,8 +588,10 @@ internal static partial class Program
             });
         }
 
-        var log = new PerformanceLog(clock, Open, errors.Enqueue);
+        var log = new PerformanceLog(clock, Open, errors.Enqueue,
+            historySink: _ => throw new IOException("history sink"));
         string first = StartRecording(log);
+        WildsTrace.Current!.Damage.RejectNpc();
         log.Profile(true);
         var sources = Sources(log);
         if (failOnOpen)
