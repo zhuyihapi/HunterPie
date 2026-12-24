@@ -513,10 +513,14 @@ public sealed class PerformanceLog : Bindable
                 Environment.CpuUsage.TotalTime, GC.GetTotalAllocatedBytes(), GC.GetTotalPauseDuration());
         }
 
+        private HudTiming? _timing;
+
         public void Attach()
         {
             store.WakeOnFailure = () => _wake.Writer.TryWrite(true);
             _timer = owner._clock.CreateTimer(Tick, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+            if (HudTiming.Enabled)
+                _timing = new();
             _wilds.Start();
             Probe = new WildsWidgetProbe(_wilds, () => (owner._game.Instance as MHWildsGame)?.TraceStage);
             Probe.Attach(owner._monsterWidget?.PART_Content, owner._monsterWidget?.Context);
@@ -537,6 +541,7 @@ public sealed class PerformanceLog : Bindable
             Scannable.Measured -= Counters.RecordMethod;
             Probe?.Attach(null, null);
             Probe = null;
+            _timing?.Dispose();
             _wilds.Stop();
             Counters.Stop();
             _ = Capture.Close();
@@ -670,7 +675,8 @@ public sealed class PerformanceLog : Bindable
                 await _export.ConfigureAwait(false);
                 store.Finish(!_writerFailed && Capture.LastError == null);
                 store.CheckCapacity();
-                owner.QueueHistory(_wilds.Damage.Summary());
+                var history = _wilds.Damage.Summary();
+                owner.QueueHistory(_timing == null ? history : history.Concat(_timing.Summary()).ToArray());
             }
         }
 

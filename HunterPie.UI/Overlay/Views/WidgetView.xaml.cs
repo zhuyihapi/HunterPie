@@ -1,4 +1,4 @@
-﻿using HunterPie.Core.Observability.Logging;
+using HunterPie.Core.Observability.Logging;
 using HunterPie.UI.Overlay.Enums;
 using HunterPie.UI.Overlay.ViewModels;
 using HunterPie.UI.Platform.Windows.Native;
@@ -7,6 +7,8 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
+using System.ComponentModel;
 
 namespace HunterPie.UI.Overlay.Views;
 
@@ -19,7 +21,8 @@ public partial class WidgetView
     private nint? _hWnd;
     private readonly object _sync = new();
     private bool _isClosed;
-    private DateTime _lastTopMostForce;
+    private readonly DispatcherTimer _topmost = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private WidgetContext _observed;
 
     public WidgetContext Context => (WidgetContext)DataContext;
 
@@ -27,14 +30,50 @@ public partial class WidgetView
     {
         InitializeComponent();
 
-        IsVisibleChanged += (_, _) =>
+        _topmost.Tick += (_, _) => ForceAlwaysOnTop();
+        IsVisibleChanged += (_, _) => Observe();
+        DataContextChanged += (_, _) => Observe();
+    }
+
+    private void Observe()
+    {
+        _topmost.Stop();
+        CompositionTarget.Rendering -= OnRender;
+        if (_observed != null)
         {
-            CompositionTarget.Rendering -= OnRender;
-            if (IsVisible)
-                CompositionTarget.Rendering += OnRender;
-            else
-                Context?.ResetRenderTime();
-        };
+            _observed.DevelopmentSettings.IsRenderTimeEnabled.PropertyChanged -= MetricsChanged;
+            Diagnostics.PerformanceLog.Current.PropertyChanged -= MetricsChanged;
+            _observed.ResetRenderTime();
+            _observed = null;
+        }
+
+        if (_isClosed || !IsVisible || Context == null)
+            return;
+        _observed = Context;
+        _observed.DevelopmentSettings.IsRenderTimeEnabled.PropertyChanged += MetricsChanged;
+        Diagnostics.PerformanceLog.Current.PropertyChanged += MetricsChanged;
+        RefreshMetrics();
+        ForceAlwaysOnTop();
+        _topmost.Start();
+    }
+
+    private void MetricsChanged(object sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is not ("Value" or "IsRecording"))
+            return;
+        if (Dispatcher.CheckAccess())
+            RefreshMetrics();
+        else
+            Dispatcher.BeginInvoke(RefreshMetrics);
+    }
+
+    private void RefreshMetrics()
+    {
+        CompositionTarget.Rendering -= OnRender;
+        _observed?.ResetRenderTime();
+        if (_observed != null && (_observed.DevelopmentSettings.IsRenderTimeEnabled.Value ||
+            Diagnostics.PerformanceLog.Current.IsRecording))
+            CompositionTarget.Rendering += OnRender;
     }
 
     internal void UpdateFlags()
@@ -53,27 +92,18 @@ public partial class WidgetView
 
     private void OnRender(object sender, object e)
     {
-        if (IsVisible && e is RenderingEventArgs frame)
-            Diagnostics.PerformanceLog.Current.RecordFrame(frame.RenderingTime);
-
-        DateTime now = DateTime.Now;
-        Context.UpdateRenderTime(e is RenderingEventArgs frameArgs ? frameArgs.RenderingTime : TimeSpan.Zero);
-
-        TimeSpan timeDiff = now - _lastTopMostForce;
-
-        if (timeDiff.TotalMilliseconds <= 500)
+        if (_observed == null || e is not RenderingEventArgs frame)
             return;
-
-        ForceAlwaysOnTop();
-        _lastTopMostForce = DateTime.Now;
+        Diagnostics.PerformanceLog.Current.RecordFrame(frame.RenderingTime);
+        _observed.UpdateRenderTime(frame.RenderingTime);
     }
 
     protected override void OnClosed(EventArgs e)
     {
         lock (_sync)
         {
-            CompositionTarget.Rendering -= OnRender;
             _isClosed = true;
+            Observe();
             base.OnClosed(e);
         }
     }

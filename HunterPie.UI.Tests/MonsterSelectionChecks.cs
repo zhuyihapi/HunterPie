@@ -129,6 +129,8 @@ internal static partial class Program
             foreach (string resource in new[] { "Colors/Scheme", "Icons", "Icons/General", "Themes/Base", "Styles" })
                 resources.Add(new ResourceDictionary { Source = new Uri(
                     $"pack://application:,,,/HunterPie.UI;component/Resources/{resource}.xaml") });
+            if (Environment.GetEnvironmentVariable("HUNTERPIE_HUD_REPLAY") == null)
+                CheckTopmost(model);
             var view = new MonstersView { DataContext = model };
             window.Content = view;
             window.Show();
@@ -150,6 +152,15 @@ internal static partial class Program
             Check(Source(service).Inferences == before, "positive HP changes skip selection scans");
             config.ShowOnlyTarget.Value = true;
             Check(FullBar(), "target-only retains live full bar");
+            if (int.TryParse(Environment.GetEnvironmentVariable("HUNTERPIE_HUD_REPLAY"), out int run))
+            {
+                ReplayHud(window, i =>
+                {
+                    Lock(first, i % 8 == 0 ? Target.None : Target.Self);
+                    Health(first, 100 - (i & 31));
+                }, () => ((Grid)view.Content).Children.OfType<BossMonsterView>().Single().HealthGauge, run);
+                return;
+            }
             Health(first, 0);
             Check(!FullBar() && model.Monster == null, "zero HP clears selection without a target change");
             Health(first, 80);

@@ -308,7 +308,7 @@
         </Grid>
 
         <!-- Health Bar -->
-        <progress:Gauge Grid.Row="1"
+        <progress:Gauge x:Name="HealthGauge" Grid.Row="1"
                         Foreground="{DynamicResource Brushes.Widgets.Monster.Health.Default}"
                         Background="{Binding Source={StaticResource Gray@300}, Converter={StaticResource BrushOpacityConverter}, ConverterParameter={StaticResource Widgets.Background.Opacity}}"
                         BorderBrush="{StaticResource Gray@50}"

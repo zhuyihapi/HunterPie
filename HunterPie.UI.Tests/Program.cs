@@ -105,7 +105,13 @@ internal static partial class Program
     private static void Main()
     {
         _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        if (int.TryParse(Environment.GetEnvironmentVariable("HUNTERPIE_HUD_REPLAY"), out _))
+        {
+            CheckMonsterSelection();
+            return;
+        }
         CheckOverlay();
+        CheckHudTiming();
         CheckMonsterSelection();
         CheckDamagePlots();
         ConfigurationTemplateProvider.Register(typeof(ConfigurationPropertyViewModel),
