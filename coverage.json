@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "label": "Core suite line coverage",
+  "label": "Managed line coverage",
   "message": "23.7%",
   "color": "orange"
 }
