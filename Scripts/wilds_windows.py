@@ -6,18 +6,25 @@ import math
 import re
 from bisect import bisect_left, bisect_right
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import datetime, timezone
 from pathlib import Path
 from statistics import median
 
 GAME = "MonsterHunterWilds"
+TICKS_PER_SECOND = 10_000_000
+STAMP = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:[.]([0-9]{1,7}))?(Z|[+-][0-9]{2}:[0-9]{2})")
 
 
 def timestamp(row):
-    value = datetime.fromisoformat(row["utc"].replace("Z", "+00:00"))
-    if value.tzinfo is None:
-        raise ValueError("missing offset")
-    return value
+    # Split before parsing. Python 3.10 cannot read seven digits and newer
+    # datetime implementations silently discard the last 100 ns tick.
+    match = STAMP.fullmatch(row["utc"])
+    if not match:
+        raise ValueError("invalid recorder timestamp")
+    seconds, fraction, offset = match.groups()
+    value = datetime.fromisoformat(seconds + offset.replace("Z", "+00:00")).astimezone(timezone.utc)
+    whole = (value.toordinal() - 1) * 86400 + value.hour * 3600 + value.minute * 60 + value.second
+    return whole * TICKS_PER_SECOND + int((fraction or "").ljust(7, "0"))
 
 
 def read(base, suffix=""):
@@ -28,7 +35,21 @@ def read(base, suffix=""):
         if part > 1 and path.name != f"{stem}.part{part:06d}.csv":
             raise ValueError("missing segment")
         with path.open(encoding="utf-8-sig", newline="") as stream:
-            yield from csv.DictReader(stream)
+            reader = csv.DictReader(stream)
+            if suffix != ".events":
+                yield from reader
+                continue
+            header = reader.fieldnames
+            if not header or header[0] not in ("utc", "utc_v2"):
+                raise ValueError("unsupported events header")
+            compact = header[0] == "utc_v2"
+            for event in reader:
+                if compact:
+                    stamp = event.pop("utc_v2")
+                    if stamp.startswith("@"):
+                        continue  # Only Candidate rows can be compact.
+                    event["utc"] = stamp
+                yield event
 
 
 def number(row, key):
@@ -39,7 +60,7 @@ def number(row, key):
 
 
 def start(row):
-    return row["end"] - timedelta(milliseconds=row["ms"])
+    return row["end"] - round(row["ms"] * 10_000)
 
 
 def select(base, route, profile):
@@ -58,7 +79,7 @@ def select(base, route, profile):
                    and int(row["party_size"]) == (1 if route == "five" else 8) and row["ms"] > 0)
         if profile and not (profile[0] <= start(row) and row["end"] <= profile[1]):
             matches = False
-        if not matches or (current and abs((start(row) - current[-1]["end"]).total_seconds()) > .1):
+        if not matches or (current and abs(start(row) - current[-1]["end"]) > TICKS_PER_SECOND // 10):
             if current_ms > longest_ms:
                 longest, longest_ms = current, current_ms
             current, current_ms = [], 0

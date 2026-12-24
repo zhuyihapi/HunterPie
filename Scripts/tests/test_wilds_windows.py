@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from Scripts.wilds_windows import report
+from Scripts.wilds_windows import report, timestamp
 
 
 def utc(seconds):
@@ -73,3 +73,27 @@ class WildsWindowsTest(unittest.TestCase):
         self.write([sample(2)], ".part000003")
         with self.assertRaises(ValueError):
             report(self.path, "five")
+
+    def test_rotated_event_formats_and_tick_boundaries(self):
+        def stamp(second, ticks=0):
+            return f"1970-01-01T00:00:{second:02d}.{ticks:07d}Z"
+
+        def event(header, when, reason, step="Bar"):
+            return {header: when, "last_utc": when, "stage": 7, "stage_epoch": 1,
+                    "entity": 1, "monster_id": 42, "step": step, "reason": reason, "count": 1}
+
+        self.assertEqual(timestamp({"utc": stamp(1, 1)}) - timestamp({"utc": stamp(1)}), 1)
+        self.write([sample(1, utc=stamp(1), overlay_max_ms=101), sample(2, utc=stamp(2))])
+        for header in ("utc", "utc_v2"):
+            for tick in (0, 1):
+                with self.subTest(header=header, tick=tick):
+                    self.write([event(header, stamp(0), "BarVisible")], ".events")
+                    rows = [event("utc_v2", stamp(1, tick), "BarDisabled")]
+                    candidate = dict(zip(rows[0], "@1,0,7,1,1,,,M,1".split(",")))
+                    self.write([candidate, *rows, candidate], ".events.part000002")
+                    result = report(self.path, "five")
+                    self.assertEqual(result["bar_change_windows"], 1)
+                    self.assertEqual(result["bar_changes_with_gap"], 1 - tick)
+        self.write([candidate, *rows, event("utc_v2", stamp(2), "Dropped", "Loss")],
+                   ".events.part000002")
+        self.assertNotIn("bar_change_windows", report(self.path, "five"))
