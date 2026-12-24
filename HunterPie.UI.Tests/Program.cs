@@ -106,6 +106,7 @@ internal static partial class Program
     {
         _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         CheckOverlay();
+        CheckMonsterSelection();
         ConfigurationTemplateProvider.Register(typeof(ConfigurationPropertyViewModel),
             DataTemplateFactory.Create<Button>());
         Observable<bool> enabled = new(false);

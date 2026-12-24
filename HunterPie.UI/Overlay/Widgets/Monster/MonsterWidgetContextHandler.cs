@@ -9,8 +9,10 @@ using HunterPie.UI.Overlay.Widgets.Monster.Adapters;
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Game;
 using HunterPie.UI.Overlay.Widgets.Monster.ViewModels;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading;
 
 namespace HunterPie.UI.Overlay.Widgets.Monster;
 
@@ -33,101 +35,134 @@ public class MonsterWidgetContextHandler : IContextHandler
         _targetDetectionService = targetDetectionService;
 
         HookEvents();
-        UpdateData();
     }
 
-    private void UpdateData()
-    {
-        foreach (IMonster monster in _context.Game.Monsters)
-        {
-            monster.OnTargetChange += OnTargetChange;
-            var handler = new MonsterContextHandler(
-                game: _context.Game,
-                context: monster,
-                targetDetectionService: _targetDetectionService,
-                config: _config
-            );
-            _viewModel.Monsters.Add(handler);
-        }
-
-        CalculateVisibleMonsters();
-    }
+    private Action _detach;
+    private object _attachment;
 
     public void HookEvents()
     {
-        _config.TargetMode.PropertyChanged += OnTargetModeChanged;
-        _config.IsTargetingEnabled.PropertyChanged += OnTargetModeChanged;
-        _context.Game.OnMonsterSpawn += OnMonsterSpawn;
-        _context.Game.OnMonsterDespawn += OnMonsterDespawn;
-        _targetDetectionService.OnTargetChanged += OnInferredTargetChange;
+        var attachment = new object();
+        if (Interlocked.CompareExchange(ref _attachment, attachment, null) != null)
+            return;
+        if (_viewModel.UIThread.CheckAccess())
+            Attach(attachment);
+        else
+            _viewModel.UIThread.BeginInvoke(() => Attach(attachment));
     }
 
-    public void UnhookEvents()
+    private void Attach(object attachment)
     {
-        _config.TargetMode.PropertyChanged -= OnTargetModeChanged;
-        _config.IsTargetingEnabled.PropertyChanged -= OnTargetModeChanged;
-        _context.Game.OnMonsterSpawn -= OnMonsterSpawn;
-        _context.Game.OnMonsterDespawn -= OnMonsterDespawn;
-        _targetDetectionService.OnTargetChanged -= OnInferredTargetChange;
+        if (Volatile.Read(ref _attachment) != attachment)
+            return;
 
-        _viewModel.UIThread.BeginInvoke(() =>
+        // A dispatcher-side reattach can overtake a worker's queued cleanup.
+        ClearBindings();
+        // Each attachment owns its callbacks. A queued event from an earlier
+        // attachment cannot mutate the new collection, even on slot reuse.
+        void Dispatch(Action action)
         {
-            foreach (MonsterContextHandler ctxHandler in _viewModel.Monsters.Cast<MonsterContextHandler>())
-                ctxHandler.Dispose();
+            void Run()
+            {
+                if (Volatile.Read(ref _attachment) == attachment)
+                    action();
+            }
 
-            _viewModel.Monsters.Clear();
-        });
-    }
+            if (_viewModel.UIThread.CheckAccess())
+                Run();
+            else
+                _viewModel.UIThread.BeginInvoke(Run);
+        }
 
-    private void OnTargetModeChanged(object _, PropertyChangedEventArgs __) => CalculateVisibleMonsters();
-
-    private void OnMonsterDespawn(object sender, IMonster e)
-    {
-        _viewModel.UIThread.BeginInvoke(() =>
+        void Add(IMonster monster)
         {
-            MonsterContextHandler monster = _viewModel.Monsters
-                .Cast<MonsterContextHandler>()
-                .FirstOrDefault(handler => handler.Context == e);
-
-            if (monster is null)
+            if (Handlers().Any(h => ReferenceEquals(h.Context, monster)))
                 return;
+            var handler = new MonsterContextHandler(_context.Game, monster, _targetDetectionService, _config);
+            handler.SelectionChanged += Refresh;
+            _viewModel.Monsters.Add(handler);
+        }
 
-            monster.Dispose();
-
-            _ = _viewModel.Monsters.Remove(monster);
-
-            if (_viewModel.Monster == monster)
-                _viewModel.Monster = null;
+        void Spawn(object sender, IMonster monster) => Dispatch(() =>
+        {
+            Add(monster);
+            CalculateVisibleMonsters();
         });
 
-        e.OnTargetChange -= OnTargetChange;
+        void Despawn(object sender, IMonster monster) => Dispatch(() =>
+        {
+            var handler = Handlers().FirstOrDefault(h => ReferenceEquals(h.Context, monster));
+            if (handler == null)
+                return;
+            handler.SelectionChanged -= Refresh;
+            _viewModel.Monsters.Remove(handler);
+            handler.Dispose();
+            CalculateVisibleMonsters();
+        });
+
+        void Refresh() => Dispatch(CalculateVisibleMonsters);
+        void ConfigChanged(object sender, PropertyChangedEventArgs args) => Refresh();
+        void Inferred(object sender, InferTargetChangedEventArgs args) => Refresh();
+
+        void Detach()
+        {
+            _config.TargetMode.PropertyChanged -= ConfigChanged;
+            _config.IsTargetingEnabled.PropertyChanged -= ConfigChanged;
+            _config.ShowOnlyTarget.PropertyChanged -= ConfigChanged;
+            _context.Game.OnMonsterSpawn -= Spawn;
+            _context.Game.OnMonsterDespawn -= Despawn;
+            _targetDetectionService.OnTargetChanged -= Inferred;
+            _viewModel.Monster = null;
+            foreach (var handler in Handlers())
+            {
+                handler.SelectionChanged -= Refresh;
+                handler.Dispose();
+            }
+            _viewModel.Monsters.Clear();
+            _viewModel.VisibleMonsters = 0;
+            _viewModel.MonstersCount = 0;
+        }
+
+        _detach = Detach;
+        _config.TargetMode.PropertyChanged += ConfigChanged;
+        _config.IsTargetingEnabled.PropertyChanged += ConfigChanged;
+        _config.ShowOnlyTarget.PropertyChanged += ConfigChanged;
+        _context.Game.OnMonsterSpawn += Spawn;
+        _context.Game.OnMonsterDespawn += Despawn;
+        _targetDetectionService.OnTargetChanged += Inferred;
+        foreach (var monster in _context.Game.Monsters)
+            Add(monster);
         CalculateVisibleMonsters();
     }
 
-    private void OnMonsterSpawn(object sender, IMonster monster)
-    {
-        _viewModel.UIThread.BeginInvoke(() =>
-        {
-            var handler = new MonsterContextHandler(
-                game: _context.Game,
-                context: monster,
-                targetDetectionService: _targetDetectionService,
-                config: _config
-            );
-            _viewModel.Monsters.Add(handler);
+    private IEnumerable<MonsterContextHandler> Handlers() =>
+        _viewModel.Monsters.Cast<MonsterContextHandler>();
 
-            monster.OnTargetChange += OnTargetChange;
-            CalculateVisibleMonsters();
-        });
+    public void UnhookEvents()
+    {
+        if (Interlocked.Exchange(ref _attachment, null) == null)
+            return;
+
+        if (_viewModel.UIThread.CheckAccess())
+            ClearBindings();
+        else
+            _viewModel.UIThread.BeginInvoke(() =>
+            {
+                if (Volatile.Read(ref _attachment) == null)
+                    ClearBindings();
+            });
     }
 
-    private void OnTargetChange(object sender, EventArgs e) => CalculateVisibleMonsters();
-
-    private void OnInferredTargetChange(object sender, InferTargetChangedEventArgs e) => CalculateVisibleMonsters();
+    private void ClearBindings()
+    {
+        var detach = _detach;
+        _detach = null;
+        detach?.Invoke();
+    }
 
     private void CalculateVisibleMonsters()
     {
-        MonsterContextHandler[] targets = _viewModel.Monsters.Cast<MonsterContextHandler>()
+        MonsterContextHandler[] targets = Handlers()
             .Where(it =>
             {
                 Target target = MonsterTargetAdapter.Adapt(
@@ -140,15 +175,15 @@ public class MonsterWidgetContextHandler : IContextHandler
                 it.LastTarget = target;
                 if (WildsTrace.Current is { } trace)
                     trace.TargetState(it.TraceEntity, target, adapted: true);
-                return it.Context.Health > 0 && target == Target.Self;
+                return it.IsAlive && target == Target.Self;
             }).ToArray();
 
         _viewModel.Monster = targets.SingleOrNull();
         _viewModel.VisibleMonsters = _config.ShowOnlyTarget.Value switch
         {
             true => targets.Length,
-            false => targets.Length == 0 ? _context.Game.Monsters.Count : targets.Length,
+            false => targets.Length == 0 ? _viewModel.Monsters.Count : targets.Length,
         };
-        _viewModel.MonstersCount = _context.Game.Monsters.Count;
+        _viewModel.MonstersCount = _viewModel.Monsters.Count;
     }
 }

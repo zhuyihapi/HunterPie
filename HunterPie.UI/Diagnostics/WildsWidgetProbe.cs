@@ -87,7 +87,7 @@ internal sealed class WildsWidgetProbe(WildsTrace trace, Func<WildsStage?> getSt
     }
 
     internal static void Present(WildsTrace trace, WildsEntity? entity, bool selected, bool hasSelection,
-        bool positiveHealth, bool targetOnly, bool compact, bool enabled, WildsReason widget)
+        bool positiveHealth, bool targetOnly, bool compact, bool enabled, WildsReason widget, bool alive = true)
     {
         var selection = selected ? WildsReason.Selected :
             hasSelection ? WildsReason.OtherSelected :
@@ -97,6 +97,7 @@ internal sealed class WildsWidgetProbe(WildsTrace trace, Func<WildsStage?> getSt
             !selected && hasSelection ? WildsReason.OtherSelected :
             !selected && targetOnly ? WildsReason.TargetOnly :
             !selected && compact ? WildsReason.CompactList :
+            !alive ? WildsReason.NotAlive :
             !enabled ? WildsReason.BarDisabled : WildsReason.BarVisible;
         trace.Observe(entity, WildsStep.Bar, bar);
     }
@@ -154,7 +155,8 @@ internal sealed class WildsWidgetProbe(WildsTrace trace, Func<WildsStage?> getSt
                 continue;
             double health = item is MonsterContextHandler handler ? handler.Context.Health : item.Health;
             Present(trace, entity, selected == item, selected != null, health > 0,
-                config.ShowOnlyTarget.Value, config.IsCompactModeEnabled.Value, config.IsHealthBarEnabled.Value, _widget);
+                config.ShowOnlyTarget.Value, config.IsCompactModeEnabled.Value, config.IsHealthBarEnabled.Value, _widget,
+                item is not MonsterContextHandler || item.IsAlive);
         }
     }
 }
