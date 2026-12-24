@@ -97,3 +97,35 @@ class WildsWindowsTest(unittest.TestCase):
         self.write([candidate, *rows, event("utc_v2", stamp(2), "Dropped", "Loss")],
                    ".events.part000002")
         self.assertNotIn("bar_change_windows", report(self.path, "five"))
+
+    def test_rounded_durations_share_one_boundary_across_blocks(self):
+        for boundary in (1, 180):
+            route = "five" if boundary == 1 else "eight"
+            counts = {} if boundary == 1 else {"monster_count": 1, "party_size": 8}
+            for offset, tick, with_gap in ((.00004, 1, 1), (-.00004, 0, 0)):
+                with self.subTest(boundary=boundary, offset=offset):
+                    rows = [sample(i, **counts) for i in range(1, 3 if boundary == 1 else 901)]
+                    rows[boundary].update(utc=utc(boundary + 1 + offset)[:26] + "0Z", overlay_max_ms=101)
+                    self.write(rows[:boundary])
+                    self.write(rows[boundary:], ".part000002")
+                    when = utc(boundary)[:19] + f".{tick:07d}Z"
+                    self.write([dict(utc_v2=time, step="Bar", entity=1, stage_epoch=1, reason=reason)
+                                for time, reason in [(utc(0), "BarVisible"), (when, "BarDisabled")]], ".events")
+                    result = report(self.path, route)
+                    self.assertEqual(result["bar_change_windows"], 1)
+                    self.assertEqual(result["bar_changes_with_gap"], with_gap)
+                    self.assertEqual(result["seconds"], len(rows))
+                    if boundary == 180:
+                        self.assertEqual([b["bar_change_windows"] for b in result["blocks"]],
+                                         [1 - with_gap, with_gap, 0, 0, 0])
+
+    def test_excluded_rows_still_bound_the_next_window_until_a_discontinuity(self):
+        for excluded in ({"overlay_intervals": 0}, {"monster_count": 4}):
+            self.write([sample(1, **excluded), sample(1.99996, overlay_max_ms=101)])
+            self.write([dict(utc=utc(i), step="Bar", entity=1, stage_epoch=1, reason=reason)
+                        for i, reason in [(0, "BarVisible"), (1, "BarDisabled")]], ".events")
+            self.assertEqual(report(self.path, "five")["bar_change_windows"], 0)
+        self.write([sample(1, monster_count=4), sample(4)])
+        self.write([dict(utc=utc(i), step="Bar", entity=1, stage_epoch=1, reason=reason)
+                    for i, reason in [(0, "BarVisible"), (2, "BarDisabled")]], ".events")
+        self.assertEqual(report(self.path, "five")["bar_change_windows"], 0)

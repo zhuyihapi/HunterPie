@@ -58,10 +58,6 @@ def number(row, key):
     return value
 
 
-def start(row):
-    return row["end"] - round(row["ms"] * 10_000)
-
-
 def select(base, route, profile):
     # Disallow mixed-mode sessions for ordinary comparisons. Profile runs
     # require explicit boundaries and are only used for allocation attribution.
@@ -71,14 +67,22 @@ def select(base, route, profile):
         raise ValueError("profiled session")
     longest, current = [], []
     longest_ms = current_ms = 0
+    previous_end = None
     for row in read(base):
         row["end"] = timestamp(row)
         row["ms"] = number(row, "interval_ms")
+        # Durations are rounded to 0.1 ms. Bind adjacent rows before filtering
+        # so every event belongs to exactly one (start, end] interval.
+        estimate = row["end"] - round(row["ms"] * 10_000)
+        continuous = (previous_end is not None and previous_end <= row["end"]
+                      and abs(estimate - previous_end) <= TICKS_PER_SECOND // 10)
+        row["start"] = previous_end if continuous else estimate
+        previous_end = row["end"]
         matches = (row["game"] == GAME and int(row["monster_count"]) == (5 if route == "five" else 1)
                    and int(row["party_size"]) == (1 if route == "five" else 8) and row["ms"] > 0)
-        if profile and not (profile[0] <= start(row) and row["end"] <= profile[1]):
+        if profile and not (profile[0] <= row["start"] and row["end"] <= profile[1]):
             matches = False
-        if not matches or (current and abs(start(row) - current[-1]["end"]) > TICKS_PER_SECOND // 10):
+        if not matches or not continuous:
             if current_ms > longest_ms:
                 longest, longest_ms = current, current_ms
             current, current_ms = [], 0
@@ -118,7 +122,7 @@ def metrics(rows, transitions):
     }
     if transitions is not None:
         def changed(row):
-            index = bisect_right(transitions, start(row))
+            index = bisect_right(transitions, row["start"])
             return index < len(transitions) and transitions[index] <= row["end"]
         result["bar_change_windows"] = sum(map(changed, eligible))
         result["bar_changes_with_gap"] = sum(map(changed, gaps))
@@ -154,7 +158,7 @@ def report(base, route, capture=0):
         counts = Counter()
         merged = 0
         for row in read(base, suffix):
-            if row["game"] != GAME or not (start(rows[0]) < timestamp(row) <= rows[-1]["end"]):
+            if row["game"] != GAME or not (rows[0]["start"] < timestamp(row) <= rows[-1]["end"]):
                 continue
             if row["event"] == "sample":
                 counts[row["type"]] += int(row["samples"])
