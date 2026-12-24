@@ -4,12 +4,13 @@ using HunterPie.Core.Game.Enums;
 namespace HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Game;
 
 // No user-provided strings or process identifiers in the recorder contract.
-internal enum WildsStep { Stage, Snapshot, Candidate, Publication, Initialization, Health, AI, Spawn, LockOn, Target, Binding, Selection, Widget, Bar, Loss }
+internal enum WildsStep { Stage, Snapshot, Candidate, Publication, Initialization, Health, AI, Spawn, LockOnContext, LockOnCamera, LockOn, Target, Binding, Selection, Widget, Bar, Loss }
 internal enum WildsReason
 {
     Entered, Empty, Populated, MissingList, HeaderUnavailable, InvalidCount, MissingElements, PayloadUnavailable,
     NullEntry, MagicUnavailable, WrongMagic, MissingBasicData, BasicReadFailed, Disabled, WrongCategory, Accepted,
     Published, Retained, Removed, Initialized, AwaitingHealth, ValidHealth, Death, Capture, DeathBeforeInit,
+    ContextUnavailable, ContextValid, CameraChainUnavailable, CameraReadFailed, CameraEmpty, CameraTarget, TargetUnavailable,
     CaptureBeforeInit, SpawnSent, SuppressedTerminal, TargetSelf, TargetOther, TargetNone, Alive, NotAlive,
     Selected, NoSelection, OtherSelected, TargetOnly, NoHealth, WidgetMissing, WidgetHidden, WidgetVisible, OverlayDisabled,
     WidgetDisabled, HudOpen, Unfocused, BarDisabled, CompactList, BarVisible, Dropped
