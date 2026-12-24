@@ -41,4 +41,4 @@ jobs:
             ${{ runner.temp }}/results/**/*.trx
       - name: Check formatting
         continue-on-error: true
-        run: dotnet format HunterPie/HunterPie.csproj --verify-no-changes --no-restore
+        run: dotnet format src/HunterPie/HunterPie.csproj --verify-no-changes --no-restore

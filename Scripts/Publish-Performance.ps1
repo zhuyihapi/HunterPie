@@ -9,7 +9,7 @@ $Repo = Split-Path -Parent $PSScriptRoot
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $Repo
 try {
-    if (($Tag -or !$env:GITHUB_ACTIONS) -and (git branch --show-current) -ne 'performance') { throw 'Check out performance first.' }
+    if ($Tag -and (git branch --show-current) -ne 'performance') { throw 'Check out performance first.' }
     if (git status --porcelain) { throw 'Commit pending changes first.' }
     $sha = git rev-parse HEAD
     $id = $sha.Substring(0,8)
@@ -18,7 +18,7 @@ try {
     if ($Tag) { & "$PSScriptRoot/Test-Windows.ps1" }
     $dotnet = "$HOME\.dotnet\hunterpie10\dotnet.exe"
     if (!(Test-Path $dotnet)) { $dotnet='dotnet' }
-    $root = Join-Path $pwd "HunterPie\bin\packages\$id-$([guid]::NewGuid().ToString('N'))"
+    $root = Join-Path $pwd "src\HunterPie\bin\packages\$id-$([guid]::NewGuid().ToString('N'))"
     $assets = @()
     $download = 'https://dotnet.microsoft.com/en-us/download/dotnet/10.0'
     foreach ($variant in 'slim', 'self-contained') {
@@ -27,8 +27,10 @@ try {
         $stage = Join-Path $root $variant
         $zip = Join-Path $root "$name.zip"
         New-Item -ItemType Directory -Path $stage | Out-Null
-        & $dotnet publish HunterPie/HunterPie.csproj -c Release -r win-x64 --self-contained ($standalone.ToString().ToLowerInvariant()) "-p:SourceRevisionId=$sha" -p:UseAppHost=true "-p:SolutionDir=$pwd\" -p:DebugType=None -p:DebugSymbols=false -o $stage
+        & $dotnet publish src/HunterPie/HunterPie.csproj -c Release -r win-x64 --self-contained ($standalone.ToString().ToLowerInvariant()) "-p:SourceRevisionId=$sha" -p:UseAppHost=true "-p:SolutionDir=$pwd\" -p:DebugType=None -p:DebugSymbols=false -o $stage
         if ($LASTEXITCODE) { throw 'dotnet publish failed.' }
+        $testFiles = Get-ChildItem $stage -File -Recurse | Where-Object Name -Match '^(HunterPie(\.\w+)?\.Tests\.|testhost\.|Microsoft\.(VisualStudio\.TestPlatform|TestPlatform)\.|coverlet\.)'
+        if ($testFiles) { throw "Test dependencies found in $variant package." }
         $languages = New-Item -ItemType Directory "$stage\Languages" -Force
         Copy-Item Localization/localization/*.xml -Destination $languages.FullName
         foreach ($file in 'HunterPie.exe','HunterPie.dll','HunterPie.runtimeconfig.json','HunterPie.deps.json','Languages\en-us.xml','Languages\zh-cn.xml','Game\Rise\Data\MonsterData.xml','Address','Assets','Themes') {
