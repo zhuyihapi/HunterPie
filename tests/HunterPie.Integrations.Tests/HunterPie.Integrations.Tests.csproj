@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../HunterPie.Integrations/HunterPie.Integrations.csproj" />
+    <ProjectReference Include="../../HunterPie.Platforms/HunterPie.Platforms.csproj" />
+    <Compile Include="../Shared/Catalog.cs" Link="Fixtures/Catalog.cs" />
+    <Compile Include="../Shared/ManualService.cs" Link="Fixtures/ManualService.cs" />
+    <Compile Include="../Shared/ProductionMappers.cs" Link="Fixtures/ProductionMappers.cs" />
+    <!-- Use the startup registrations without making this scanner suite depend on WPF. -->
+    <Compile Include="../../HunterPie/Domain/Interfaces/IInitializer.cs" Link="Startup/IInitializer.cs" />
+    <Compile Include="../../HunterPie/Internal/Initializers/MapperFactoryInitializer.cs" Link="Startup/MapperFactoryInitializer.cs" />
+    <None Include="../../HunterPie/Game/**/MonsterData.xml" Link="Game/%(RecursiveDir)MonsterData.xml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

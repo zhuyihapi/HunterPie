@@ -17,7 +17,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace HunterPie.Core.Tests;
+namespace HunterPie.Integrations.Tests;
 
 [TestClass]
 [DoNotParallelize]

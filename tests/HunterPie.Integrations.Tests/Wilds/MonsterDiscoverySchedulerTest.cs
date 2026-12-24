@@ -6,7 +6,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace HunterPie.Core.Tests;
+namespace HunterPie.Integrations.Tests;
 
 [TestClass]
 public class MonsterDiscoverySchedulerTest

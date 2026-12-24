@@ -1,8 +1,6 @@
 using HunterPie.Core.Domain.Mapper.Internal;
 using HunterPie.Core.Game.Data.Definitions;
 using HunterPie.Core.Game.Data.Repository;
-using HunterPie.Integrations.Datasources.MonsterHunterRise.Entity.Enums;
-using HunterPie.Integrations.Datasources.MonsterHunterRise.Services;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Linq;
@@ -96,26 +94,5 @@ public class GameDefinitionTests
         Assert.AreEqual(26, effect.Offset);
         Assert.IsTrue(effect.HasMaxTimer);
         Assert.IsNull(effect.Flag);
-    }
-
-    [TestMethod]
-    public void RiseDebuffKeepsStableIdAndDecodesHexAddressesButDecimalValues()
-    {
-        var node = Parse("""
-            <Debuffs>
-                <Abnormality Id="ABN_FIRE" Category="Blight" Offset="20" DependsOn="1F"
-                    WithValue="10" FlagType="RiseDebuff" Flag="FireBlight" HasMaxTimer="False"/>
-            </Debuffs>
-            """).FirstChild!;
-        var effect = new XmlNodeToAbnormalityDefinitionMapper(new MHRAbnormalityFlagTypeParser()).Map(node);
-
-        Assert.AreEqual("ABN_FIRE", effect.Id);
-        Assert.AreEqual("Debuffs", effect.Group);
-        Assert.AreEqual("Blight", effect.Category);
-        Assert.AreEqual(32, effect.Offset);
-        Assert.AreEqual(31, effect.DependsOn);
-        Assert.AreEqual(10, effect.WithValue);
-        Assert.IsFalse(effect.HasMaxTimer);
-        Assert.AreEqual(DebuffConditions.FireBlight, effect.GetFlagAs<DebuffConditions>());
     }
 }

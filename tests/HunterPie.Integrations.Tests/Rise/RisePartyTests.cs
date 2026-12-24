@@ -7,7 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace HunterPie.Core.Tests;
+namespace HunterPie.Integrations.Tests;
 
 [TestClass]
 public class RisePartyTests

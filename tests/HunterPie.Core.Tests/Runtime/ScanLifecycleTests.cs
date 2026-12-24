@@ -1,3 +1,4 @@
+using HunterPie.TestSupport;
 using HunterPie.Core.Architecture;
 using HunterPie.Core.Domain;
 using HunterPie.Core.Scan.Service;
@@ -11,14 +12,6 @@ namespace HunterPie.Core.Tests.Runtime;
 [TestClass]
 public class ScanLifecycleTests
 {
-    internal sealed class ManualService : IScanService
-    {
-        public Observable<long> ElapsedTime { get; } = 0;
-        public HashSet<Scannable> Active { get; } = new();
-        public void Add(Scannable scanner) => Active.Add(scanner);
-        public void Remove(Scannable scanner) => Active.Remove(scanner);
-    }
-
     private sealed record Reading(int Health);
 
     // The synthetic scan never reads process memory.

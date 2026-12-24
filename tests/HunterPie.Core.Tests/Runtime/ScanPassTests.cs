@@ -1,3 +1,4 @@
+using HunterPie.TestSupport;
 using HunterPie.Core.Domain;
 using HunterPie.Core.Scan.Service;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -87,7 +88,7 @@ public class ScanPassTests
     public void RegistrationChangesApplyOnlyToTheNextPass()
     {
         var pass = new ScanPass();
-        var service = new ScanLifecycleTests.ManualService();
+        var service = new ManualService();
         int old = 0, next = 0;
         using var departing = new Source(service, () => { old++; return Task.CompletedTask; });
         using var added = new Source(service, () => { next++; return Task.CompletedTask; });
@@ -142,7 +143,7 @@ public class ScanPassTests
     public async Task BoundedWaveStopsBeforeStartingAnotherOnCancellation()
     {
         var pass = new ScanPass();
-        var service = new ScanLifecycleTests.ManualService();
+        var service = new ManualService();
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var stop = new CancellationTokenSource();

@@ -2,7 +2,7 @@ using HunterPie.Integrations.Datasources.MonsterHunterWilds.Definitions.Monster;
 using System;
 using System.Runtime.InteropServices;
 
-namespace HunterPie.Core.Tests;
+namespace HunterPie.Integrations.Tests;
 
 internal sealed class WildsPartFixture : IDisposable
 {

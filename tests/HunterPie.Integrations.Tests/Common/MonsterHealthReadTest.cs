@@ -1,5 +1,4 @@
 using HunterPie.TestSupport;
-using HunterPie.Core.Tests.Runtime;
 using HunterPie.Integrations.Datasources.Common.Entity.Enemy;
 using HunterPie.Integrations.Datasources.MonsterHunterRise.Definitions.Monster;
 using HunterPie.Integrations.Datasources.MonsterHunterRise.Entity.Enemy;
@@ -11,7 +10,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
-namespace HunterPie.Core.Tests;
+namespace HunterPie.Integrations.Tests;
 
 [TestClass]
 [DoNotParallelize]
@@ -29,8 +28,8 @@ public class MonsterHealthReadTest
         await ProductionMappers.EnsureInitializedAsync();
         using var process = Process.GetCurrentProcess();
         var reader = new WindowsMemory(process.Handle);
-        var service = new ScanLifecycleTests.ManualService();
-        var catalog = new MonsterNameTests.Catalog();
+        var service = new ManualService();
+        var catalog = new Catalog();
         nint block = Marshal.AllocHGlobal(0x8000);
         try
         {

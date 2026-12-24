@@ -1,23 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
   <ItemGroup>
-    <ProjectReference Include="..\..\HunterPie.Core\HunterPie.Core.csproj" />
-    <ProjectReference Include="..\..\HunterPie.Integrations\HunterPie.Integrations.csproj" />
+    <ProjectReference Include="../../HunterPie.Core/HunterPie.Core.csproj" />
+    <Compile Include="../Shared/Catalog.cs" Link="Fixtures/Catalog.cs" />
+    <Compile Include="../Shared/ManualService.cs" Link="Fixtures/ManualService.cs" />
   </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\..\HunterPie.Platforms\HunterPie.Platforms.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Include="../Shared/ProductionMappers.cs" Link="ProductionMappers.cs" />
-    <!-- Exercise the same XML registrations and game data as client startup. -->
-    <Compile Include="../../HunterPie/Domain/Interfaces/IInitializer.cs" Link="Startup/IInitializer.cs" />
-    <Compile Include="../../HunterPie/Internal/Initializers/MapperFactoryInitializer.cs" Link="Startup/MapperFactoryInitializer.cs" />
-    <None Include="../../HunterPie/Game/**/MonsterData.xml"
-          Link="Game/%(RecursiveDir)MonsterData.xml" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <ProjectExtensions><VisualStudio><UserProperties BuildVersion_StartDate="2000/1/1" /></VisualStudio></ProjectExtensions>
-
 </Project>

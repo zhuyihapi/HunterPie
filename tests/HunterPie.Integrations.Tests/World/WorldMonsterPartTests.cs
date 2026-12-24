@@ -4,7 +4,7 @@ using HunterPie.Integrations.Datasources.MonsterHunterWorld.Definitions;
 using HunterPie.Integrations.Datasources.MonsterHunterWorld.Entity.Enemy;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace HunterPie.Core.Tests;
+namespace HunterPie.Integrations.Tests;
 
 [TestClass]
 public class WorldMonsterPartTests

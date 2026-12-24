@@ -11,10 +11,9 @@ using HunterPie.Platforms.Windows.Memory;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using HunterPie.Core.Tests.Runtime;
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Enemy;
 
-namespace HunterPie.Core.Tests;
+namespace HunterPie.Integrations.Tests;
 
 [TestClass]
 [DoNotParallelize]
@@ -106,8 +105,8 @@ public class WildsTraceTest
         nint slot = manager + IntPtr.Size;
         try
         {
-            using var monster = new MHWildsMonster(null!, new ScanLifecycleTests.ManualService(), block,
-                new() { Id = 7, IsEnabled = 1 }, null!, new MonsterNameTests.Catalog(), new());
+            using var monster = new MHWildsMonster(null!, new ManualService(), block,
+                new() { Id = 7, IsEnabled = 1 }, null!, new Catalog(), new());
             var changes = new List<Target>();
             monster.OnTargetChange += (_, _) => changes.Add(monster.Target);
             trace.Start();
@@ -172,8 +171,8 @@ public class WildsTraceTest
     public async Task TraceMatchesActualInitializationAndSpawnDispatch(int action)
     {
         await ProductionMappers.EnsureInitializedAsync();
-        using var monster = new MHWildsMonster(null!, new ScanLifecycleTests.ManualService(), 12345,
-            new() { Id = 7, IsEnabled = 1 }, null!, new MonsterNameTests.Catalog(), new());
+        using var monster = new MHWildsMonster(null!, new ManualService(), 12345,
+            new() { Id = 7, IsEnabled = 1 }, null!, new Catalog(), new());
         var trace = new WildsTrace(TimeProvider.System);
         int spawns = 0, deaths = 0, captures = 0;
         monster.OnSpawn += (_, _) => spawns++;

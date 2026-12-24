@@ -1,7 +1,7 @@
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Game;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace HunterPie.Core.Tests;
+namespace HunterPie.Integrations.Tests;
 
 [TestClass]
 public class MonsterCandidateCacheTest

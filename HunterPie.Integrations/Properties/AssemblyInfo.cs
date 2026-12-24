@@ -16,6 +16,9 @@ using System.Runtime.InteropServices;
 
 [assembly: Guid("19233d11-d048-4807-b216-99eea3c20f70")]
 [assembly: InternalsVisibleTo("HunterPie")]
-[assembly: InternalsVisibleTo("HunterPie.Core.Tests")]
+[assembly: InternalsVisibleTo("HunterPie.Integrations.Tests")]
 [assembly: InternalsVisibleTo("HunterPie.UI")]
 [assembly: InternalsVisibleTo("HunterPie.UI.Tests")]
+[assembly: InternalsVisibleTo("HunterPie.WildsPartReplay")]
+[assembly: InternalsVisibleTo("HunterPie.WildsAilmentReplay")]
+[assembly: InternalsVisibleTo("HunterPie.WildsDamageReplay")]

@@ -1,4 +1,4 @@
-using HunterPie.Core.Tests;
+using HunterPie.Integrations.Tests;
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Definitions.Monster;
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Enemy;
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Utils;
