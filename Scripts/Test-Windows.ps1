@@ -6,19 +6,54 @@ Push-Location "$PSScriptRoot/.."
 try {
     $dotnet = "$HOME\.dotnet\hunterpie10\dotnet.exe"
     if (!(Test-Path $dotnet)) { $dotnet = 'dotnet' }
-    & $dotnet build src/HunterPie/HunterPie.csproj -c Release "-p:SolutionDir=$pwd\" -v:q
-    if ($LASTEXITCODE) { throw 'Client build failed.' }
+    # Build the managed graph once, including the client via its test references.
+    $filter = 'tests/Windows.slnf'
+    $projects = (Get-Content $filter -Raw | ConvertFrom-Json).solution.projects
+    $suites = @($projects | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) })
+    $wpf = 'HunterPie.UI.Tests'
+    $expected = @(Get-ChildItem tests/HunterPie*.Tests/*.csproj | Select-Object -ExpandProperty BaseName)
+    if ($wpf -notin $suites -or (Compare-Object $expected $suites)) {
+        throw 'Keep tests/Windows.slnf in sync with the test projects.'
+    }
+    foreach ($suite in $suites) {
+        $out = Join-Path $Results $suite
+        if (Test-Path $out) { throw "Use a fresh results directory. Already exists: $out" }
+        New-Item -ItemType Directory -Path $out -Force | Out-Null
+    }
+    & $dotnet build $filter -c Release -v:q
+    if ($LASTEXITCODE) { throw 'Windows build failed.' }
+
+    # Start the long WPF runner first. Each worker owns its output, never the shared coverage map.
+    $runs = $suites | ForEach-Object -Parallel {
+        $ErrorActionPreference = 'Stop'
+        $exe = $using:dotnet
+        $out = Join-Path $using:Results $_
+        $log = Join-Path $out 'runner.log'
+        if ($_ -eq $using:wpf) {
+            & $exe run --project "tests/$_" -c Release --no-build --no-restore *> $log
+        } else {
+            & $exe test "tests/$_" -c Release --no-build --no-restore --settings Scripts/Coverage.runsettings --collect:"XPlat Code Coverage" --results-directory $out --logger trx *> $log
+        }
+        [pscustomobject]@{ Suite = $_; ExitCode = $LASTEXITCODE }
+    } -ThrottleLimit 3
+
+    $failed = @()
+    foreach ($suite in $suites) {
+        $log = Join-Path $Results "$suite/runner.log"
+        if (Test-Path $log) { Get-Content $log }
+        $result = @($runs | Where-Object Suite -eq $suite)
+        if ($result.Count -ne 1 -or $result[0].ExitCode -ne 0) { $failed += $suite }
+    }
+    $wpfStatus = if ($wpf -in $failed) { 'failed' } else { 'passed' }
+    if ($env:GITHUB_STEP_SUMMARY) { "- WPF checks: $wpfStatus" >> $env:GITHUB_STEP_SUMMARY }
+    if ($failed) { throw "Failed or missing runners: $($failed -join ', ')" }
 
     $coverage = @{}
     $passed = 0
     $summary = @('### Windows test results')
-    $suites = 'HunterPie.Core.Tests', 'HunterPie.DI.Tests', 'HunterPie.Integrations.Tests',
-              'HunterPie.Platforms.Tests', 'HunterPie.Tests'
     foreach ($suite in $suites) {
+        if ($suite -eq $wpf) { continue }
         $out = Join-Path $Results $suite
-        if (Test-Path $out) { throw "Use a fresh results directory. Already exists: $out" }
-        & $dotnet test "tests/$suite" -c Release "-p:SolutionDir=$pwd\" --settings Scripts/Coverage.runsettings --collect:"XPlat Code Coverage" --results-directory $out --logger trx
-        if ($LASTEXITCODE) { throw "$suite failed." }
         $count = Add-SuiteResults $out $coverage
         $summary += "- $suite passed: $count"
         $passed += $count
@@ -34,11 +69,6 @@ try {
     $summary += "- branches covered: $((Get-CoverageTotals $coverage $assemblies Branches).Display)"
     $summary
     if ($env:GITHUB_STEP_SUMMARY) { $summary >> $env:GITHUB_STEP_SUMMARY }
-    & $dotnet run --project tests/HunterPie.UI.Tests -c Release "-p:SolutionDir=$pwd\"
-    $wpfExit = $LASTEXITCODE
-    $wpfStatus = if ($wpfExit) { 'failed' } else { 'passed' }
-    if ($env:GITHUB_STEP_SUMMARY) { "- WPF checks: $wpfStatus" >> $env:GITHUB_STEP_SUMMARY }
-    if ($wpfExit) { throw 'WPF checks failed.' }
     if ($env:GITHUB_OUTPUT) {
         "passed=$passed" >> $env:GITHUB_OUTPUT
         "coverage=$($lines.Percent)" >> $env:GITHUB_OUTPUT
