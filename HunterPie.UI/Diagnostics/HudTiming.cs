@@ -23,6 +23,7 @@ internal sealed class HudTiming : IDisposable
     private int _hasReads;
     private readonly long _start = Stopwatch.GetTimestamp();
     private readonly TimeSpan _pause = GC.GetTotalPauseDuration();
+    private long _endPauseTicks = -1;
 
     internal sealed class Histogram
     {
@@ -81,8 +82,10 @@ internal sealed class HudTiming : IDisposable
 
     public IEnumerable<string> Summary()
     {
+        long end = Interlocked.Read(ref _endPauseTicks);
+        var pause = (end < 0 ? GC.GetTotalPauseDuration() : TimeSpan.FromTicks(end)) - _pause;
         string reads = _hasReads == 0 ? "unavailable" : Interlocked.Read(ref _reads).ToString();
-        yield return FormattableString.Invariant($"HUD reads={reads} replaced={_replaced} gc_pause_ms={(GC.GetTotalPauseDuration() - _pause).TotalMilliseconds:F2}");
+        yield return FormattableString.Invariant($"HUD reads={reads} replaced={_replaced} gc_pause_ms={pause.TotalMilliseconds:F2}");
         if (_starts.Summary() is { Length: > 0 } starts)
             yield return $"HUD scan.interval {starts}";
         foreach (HudPhase phase in Enum.GetValues<HudPhase>())
@@ -93,6 +96,9 @@ internal sealed class HudTiming : IDisposable
 
     public void Dispose()
     {
+        // Summary may run after a slow export. Freeze the counter at detach.
+        if (Interlocked.CompareExchange(ref _endPauseTicks, GC.GetTotalPauseDuration().Ticks, -1) != -1)
+            return;
         Interlocked.CompareExchange(ref _current, null, this);
         _listener.Dispose();
     }

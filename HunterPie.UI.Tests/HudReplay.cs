@@ -77,6 +77,13 @@ internal static partial class Program
         Pump(40);
         Check(gauge.Current == 0 && feed.Latest == null, "detach rejects late health");
         presentation.Bind(null);
+
+        timing.Dispose();
+        string[] stopped = timing.Summary().ToArray();
+        for (int i = 0; i < 4; i++)
+            GC.Collect();
+        timing.Dispose();
+        Check(stopped.SequenceEqual(timing.Summary()), "stopped HUD summary excludes drain-time GC pauses");
     }
 
     private static void ReplayHud(Window window, Action<int> update, Func<Gauge> gauge, int run)
