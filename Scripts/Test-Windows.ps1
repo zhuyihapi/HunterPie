@@ -1,43 +1,46 @@
 #requires -Version 7.0
 param([string]$Results = (Join-Path ([IO.Path]::GetTempPath()) "hunterpie-$([guid]::NewGuid())"))
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/TestResults.ps1"
 Push-Location "$PSScriptRoot/.."
 try {
     $dotnet = "$HOME\.dotnet\hunterpie10\dotnet.exe"
     if (!(Test-Path $dotnet)) { $dotnet = 'dotnet' }
     & $dotnet build HunterPie/HunterPie.csproj -c Release "-p:SolutionDir=$pwd\" -v:q
     if ($LASTEXITCODE) { throw 'Client build failed.' }
-    & $dotnet test HunterPie.Core.Tests -c Release --collect:"XPlat Code Coverage" --results-directory $Results --logger trx
-    if ($LASTEXITCODE) { throw 'Core tests failed.' }
-    $trx = @(Get-ChildItem $Results -Recurse -Filter *.trx)
-    if ($trx.Count -ne 1) { throw 'Expected one Core test report.' }
-    [xml]$run = Get-Content $trx[0].FullName -Raw
-    # Some TRX loggers count both a data-driven test and each row. Count only leaf results.
-    $passed = $run.SelectNodes("//*[local-name()='UnitTestResult' and @outcome='Passed' and not(*[local-name()='InnerResults'])]").Count
-    if ($passed -lt 1) { throw 'No passing Core tests found in the TRX report.' }
-    $reports = @(Get-ChildItem $Results -Depth 1 -Filter coverage.cobertura.xml)
-    if ($reports.Count -ne 1) { throw 'Expected one coverage report.' }
-    $data = ([xml](Get-Content $reports[0].FullName -Raw)).coverage
-    $summary = @(
-        '### Core suite results'
-        $data.packages.package.name -join ', '
-        "- Tests passed: $passed"
-        foreach ($metric in 'lines', 'branches') {
-            $hits = [int]$data."$metric-covered"
-            $total = [int]$data."$metric-valid"
-            $percent = [math]::Round(100 * $hits / $total, 1)
-            "- $metric covered: $hits/$total ($percent%)"
-        }
-    )
+
+    $coverage = @{}
+    $passed = 0
+    $summary = @('### Windows test results')
+    $root = if (Test-Path tests/Directory.Build.props) { 'tests' } else { '.' }
+    $suites = @(Get-ChildItem $root -Directory -Filter 'HunterPie*.Tests' |
+        Where-Object Name -ne 'HunterPie.UI.Tests' | Sort-Object Name)
+    if (!$suites.Count) { throw 'No MSTest suites found.' }
+    foreach ($suite in $suites) {
+        $out = Join-Path $Results $suite.Name
+        if (Test-Path $out) { throw "Use a fresh results directory. Already exists: $out" }
+        & $dotnet test $suite.FullName -c Release --settings Scripts/Coverage.runsettings --collect:"XPlat Code Coverage" --results-directory $out --logger trx
+        if ($LASTEXITCODE) { throw "$($suite.Name) failed." }
+        $count = Add-SuiteResults $out $coverage
+        $summary += "- $($suite.Name) passed: $count"
+        $passed += $count
+    }
+    $assemblies = 'HunterPie.Core', 'HunterPie.DI', 'HunterPie.Integrations', 'HunterPie.Platforms'
+    $summary += "- Tests passed: $passed"
+    foreach ($name in $assemblies) {
+        if (!$coverage[$name].Lines.Count) { throw "Missing coverage for $name" }
+        $summary += "- $name lines: $((Get-CoverageTotals $coverage $name Lines).Display)"
+    }
+    $lines = Get-CoverageTotals $coverage $assemblies Lines
+    $summary += "- lines covered: $($lines.Display)"
+    $summary += "- branches covered: $((Get-CoverageTotals $coverage $assemblies Branches).Display)"
     $summary
     if ($env:GITHUB_STEP_SUMMARY) { $summary >> $env:GITHUB_STEP_SUMMARY }
-    & $dotnet run --project HunterPie.UI.Tests -c Release
+    & $dotnet run --project "$root/HunterPie.UI.Tests" -c Release
     if ($LASTEXITCODE) { throw 'WPF checks failed.' }
     if ($env:GITHUB_OUTPUT) {
-        $rate = 100.0 * [int]$data.'lines-covered' / [int]$data.'lines-valid'
-        if ($rate -lt 0 -or $rate -gt 100) { throw 'Invalid line coverage.' }
         "passed=$passed" >> $env:GITHUB_OUTPUT
-        'coverage=' + $rate.ToString('F1', [cultureinfo]::InvariantCulture) >> $env:GITHUB_OUTPUT
+        "coverage=$($lines.Percent)" >> $env:GITHUB_OUTPUT
     }
 } finally {
     Pop-Location
