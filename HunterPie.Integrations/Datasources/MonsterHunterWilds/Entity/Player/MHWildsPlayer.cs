@@ -50,7 +50,6 @@ public sealed class MHWildsPlayer(
     MHWildsCryptoService cryptoService,
     ILocalizationRepository localizationRepository) : CommonPlayer(process, scanService)
 {
-    private const int MAX_DAMAGE_HISTORY_SIZE = 100;
     private static readonly Lazy<AbnormalityDefinition[]> ConsumableDefinitions = new(static () =>
         AbnormalityRepository.FindAllAbnormalitiesBy(
             game: GameType.Wilds,
@@ -427,21 +426,16 @@ public sealed class MHWildsPlayer(
             size: 10
         );
 
-        int index = 0;
+        int index = 0, npcSlot = 0;
         await foreach (MHWildsNpcPartyMember npc in npcPointers)
         {
             if (!npc.IsInParty() || npc.IsHandler())
                 continue;
 
-            nint damageHistoryPointer = await Memory.ReadPtrAsync(
-                address: npc.ContextPointer,
-                offsets: AddressMap.GetOffsets("Npc::DamageHistory")
-            );
-            Task<float> damageDefer = GetHistoricalPlayerDamage(damageHistoryPointer);
-            MHWildsNpcCreation creationParams = await npc.CreationParams.Deref(Memory);
-
-            if (!creationParams.IsValid())
+            var result = await WildsDamageHistory.NpcAsync(Memory, _monsterTargetKeyManager, npc, npcSlot++);
+            if (result is not { } valid)
                 continue;
+            var (creationParams, damage) = valid;
 
             members.Add(new UpdatePartyMember
             {
@@ -449,7 +443,7 @@ public sealed class MHWildsPlayer(
                 Name = creationParams.Id.ToNpcName(_localizationRepository),
                 IsNpc = true,
                 IsValid = true,
-                Damage = await damageDefer,
+                Damage = damage,
                 HunterRank = 100,
                 IsMyself = false,
                 Index = playerCount + index,
@@ -471,57 +465,8 @@ public sealed class MHWildsPlayer(
             _ => await GetQuestSyncedRemotePlayerDamage(index)
         };
 
-        if (syncedDamage > 0)
-            return syncedDamage;
-
-        nint damageHistoryPointer = await Memory.ReadPtrAsync(
-            address: address,
-            offsets: AddressMap.GetOffsets("Player::DamageHistory")
-        );
-        return await GetHistoricalPlayerDamage(damageHistoryPointer);
-    }
-
-    private async Task<float> GetHistoricalPlayerDamage(nint damageHistoryPointer)
-    {
-        MHWildsDamageHistory damageHistory = await Memory.ReadAsync<MHWildsDamageHistory>(damageHistoryPointer);
-
-        if (damageHistory.Size <= 0)
-            return 0;
-
-        int offset = 0x20;
-        int damageHistorySafeSize = damageHistory.Size;
-        // The history array grows infinitely and stores the damage done to each monster individually
-        // we don't need to actually read every monster damage as some of the monsters might not even be in the map anymore
-        // This also handles invalid memory addresses that sometimes makes HunterPie read insanely high lengths
-        if (damageHistorySafeSize > MAX_DAMAGE_HISTORY_SIZE)
-        {
-            offset += sizeof(long) * (damageHistorySafeSize - MAX_DAMAGE_HISTORY_SIZE);
-            damageHistorySafeSize = MAX_DAMAGE_HISTORY_SIZE;
-        }
-
-        nint[] damagePointers = await Memory.ReadAsync<nint>(
-            address: damageHistory.Elements + offset,
-            count: damageHistorySafeSize
-        );
-        IAsyncEnumerable<MHWildsTargetDamage> damageEnumerable = damagePointers.AsParallel()
-            .Select(async it => await Memory.ReadAsync<MHWildsTargetDamage>(it))
-            .ToAsyncEnumerable();
-
-        float totalDamage = 0;
-
-        await foreach (MHWildsTargetDamage targetDamage in damageEnumerable)
-        {
-            bool hasQuestTargets = _monsterTargetKeyManager.HasQuestTargets();
-            bool isInExpedition = !hasQuestTargets && _monsterTargetKeyManager.IsMonster(targetDamage.TargetKey);
-            bool isInQuest = hasQuestTargets && _monsterTargetKeyManager.IsQuestTarget(targetDamage.TargetKey);
-
-            if (!isInQuest && !isInExpedition)
-                continue;
-
-            totalDamage += targetDamage.Damage;
-        }
-
-        return totalDamage;
+        return await WildsDamageHistory.PlayerAsync(Memory, _monsterTargetKeyManager, address, syncedDamage,
+            isLocalPlayer ? DamageSource.Local : DamageSource.Remote, index);
     }
 
     private async Task<float> GetQuestSyncedLocalPlayerDamage()

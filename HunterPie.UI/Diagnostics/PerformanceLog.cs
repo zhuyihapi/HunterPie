@@ -620,6 +620,8 @@ public sealed class PerformanceLog : Bindable
                 await _export.ConfigureAwait(false);
                 store.Finish(!_writerFailed && Capture.LastError == null);
                 store.CheckCapacity();
+                foreach (string line in _wilds.Damage.Summary())
+                    LoggerFactory.Create().Info(line);
             }
         }
 
