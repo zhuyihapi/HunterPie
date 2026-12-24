@@ -451,47 +451,16 @@ public sealed class MHWildsMonster : CommonMonster
             address: _address,
             offsets: AddressMap.GetOffsets("Monster::Parts")
         );
-        List<MHWildsPartHealth> parts = Memory.ReadArrayOfPtrsAsync<MHWildsPartHealth>(partsData.PartsPointer)
-            .Collect();
-        List<MHWildsPartBreak> breaks = Memory.ReadArrayOfPtrsSafeAsync<MHWildsPartBreak>(
-            address: partsData.BreakablePartsAssociationPointer,
-            count: parts.Count
-        ).Collect();
-
-        if (!partsData.SeverablePartsPointer.IsNullPointer() && !partsData.SeverablePartsAssociationPointer.IsNullPointer())
-        {
-            List<MHWildsPartHealth> removableParts = Memory.ReadArrayOfPtrsAsync<MHWildsPartHealth>(partsData.SeverablePartsPointer)
-                .Collect();
-
-            List<MHWildsPartBreak> removableBreaks = Memory.ReadArrayOfPtrsSafeAsync<MHWildsPartBreak>(
-                address: partsData.SeverablePartsAssociationPointer,
-                count: removableParts.Count
-            ).Collect();
-
-            parts.AddRange(removableParts);
-            breaks.AddRange(removableBreaks);
-        }
-
-        if (breaks.Count != parts.Count)
+        var samples = await WildsPartScan.ReadAsync(Memory, partsData);
+        if (samples == null)
             return;
 
-        int index = 0;
-        foreach ((MHWildsPartHealth part, MHWildsPartBreak partBreak) in parts.Zip(breaks))
+        for (int index = 0; index < samples.Length; index++)
         {
-            MHWildsEncryptedFloat encryptedHealth = await Memory.ReadAsync<MHWildsEncryptedFloat>(part.HealthPointer);
-            MHWildsEncryptedFloat encryptedMaxHealth = await Memory.ReadAsync<MHWildsEncryptedFloat>(part.MaxHealthPointer);
-
-            var data = new UpdatePartData
-            {
-                IsBreakable = partBreak is { IsEnabled: true, IsSeverable: false },
-                IsSeverable = partBreak is { IsEnabled: true, IsSeverable: true },
-                BreakMultiplier = partBreak.HealthMultiplier,
-                MaxBreaks = partBreak.MaxBreaks,
-                Breaks = partBreak.Breaks,
-                Health = await _cryptoService.DecryptFloatAsync(encryptedHealth),
-                MaxHealth = await _cryptoService.DecryptFloatAsync(encryptedMaxHealth),
-                HealthResetCount = part.Count
-            };
+            var sample = samples[index];
+            var data = sample.ToUpdate(
+                await _cryptoService.DecryptFloatAsync(sample.Health),
+                await _cryptoService.DecryptFloatAsync(sample.MaxHealth));
 
             bool isNewPart = index >= _parts.Count;
 
@@ -513,7 +482,6 @@ public sealed class MHWildsMonster : CommonMonster
                     toDispatch: _onNewPartFound,
                     data: partEntity
                 );
-            index++;
         }
     }
 
