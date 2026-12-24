@@ -164,7 +164,7 @@
                                                            BreakableTemplate="{StaticResource Internal.Templates.Part.Breakable}"
                                                            QurioTemplate="{StaticResource Internal.Templates.Part.Qurio}"/>
     </UserControl.Resources>
-    <Grid>
+    <Grid Visibility="{Binding IsAlive, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>

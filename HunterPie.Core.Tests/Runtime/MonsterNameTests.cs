@@ -18,7 +18,10 @@ public class MonsterNameTests
         public Catalog()
         {
             _document.LoadXml("""
-                <Strings><Monsters><Variants>
+                <Strings><Monsters>
+                <World><Monster Id="7" String="Test"/></World>
+                <Rise><Monster Id="7" String="Test"/></Rise>
+                <Variants>
                     <Variant Id="FRENZIED" String="Frenzied" Order="2"/>
                     <Variant Id="TEMPERED" String="Tempered" Order="1"/>
                     <Variant Id="ARCH_TEMPERED" String="Arch" Affixation="Suffix"/>

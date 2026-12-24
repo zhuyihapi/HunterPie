@@ -15,6 +15,7 @@ public interface IGame : IDisposable
 
     public IAbnormalityCategorizationService AbnormalityCategorizationService { get; }
 
+    /// <summary>Stable collection. Lock it for a snapshot across scanner mutations. Dispatch outside the lock.</summary>
     public IReadOnlyCollection<IMonster> Monsters { get; }
 
     public IChat? Chat { get; }

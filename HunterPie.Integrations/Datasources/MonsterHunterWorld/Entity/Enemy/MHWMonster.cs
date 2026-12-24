@@ -2,6 +2,7 @@
 using HunterPie.Core.Client.Configuration.Enums;
 using HunterPie.Core.Client.Localization;
 using HunterPie.Core.Domain;
+using HunterPie.Core.Domain.Memory;
 using HunterPie.Core.Domain.Interfaces;
 using HunterPie.Core.Domain.Process.Entity;
 using HunterPie.Core.Extensions;
@@ -59,7 +60,10 @@ public sealed class MHWMonster : CommonMonster
                 this.Dispatch(_onHealthChange);
 
                 if (Health <= 0)
+                {
+                    MonsterLifetime.For(this).End();
                     this.Dispatch(_onDeath);
+                }
             }
         }
     }
@@ -158,6 +162,8 @@ public sealed class MHWMonster : CommonMonster
                 return;
 
             field = value;
+            if (value)
+                MonsterLifetime.For(this).End();
             this.Dispatch(_onCapture, EventArgs.Empty);
         }
     }
@@ -212,13 +218,20 @@ public sealed class MHWMonster : CommonMonster
     }
 
     [ScannableMethod]
-    internal async Task GetMonsterHealthData()
-    {
-        nint monsterHealthPtr = await Memory.ReadAsync<nint>(_address + 0x7670);
-        float[] healthValues = await Memory.ReadAsync<float>(monsterHealthPtr + 0x60, 2);
+    internal Task GetMonsterHealthData() => ReadHealthAsync(Memory);
 
-        MaxHealth = healthValues[0];
-        Health = healthValues[1];
+    internal async Task ReadHealthAsync(IMemoryReaderAsync memory)
+    {
+        if (_address == 0 || await memory.TryReadArrayAsync<nint>(_address + 0x7670, 1) is not [var component] || component == 0)
+            return;
+
+        // A failed primitive read can look like zero HP. Only a complete pair
+        // can update the model and trigger its terminal death notification.
+        if (await memory.TryReadArrayAsync<float>(component + 0x60, 2) is not [var maximum, var current])
+            return;
+
+        MaxHealth = maximum;
+        Health = current;
     }
 
     [ScannableMethod]

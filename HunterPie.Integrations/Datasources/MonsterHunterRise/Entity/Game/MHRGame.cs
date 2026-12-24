@@ -325,7 +325,8 @@ public sealed class MHRGame : CommonGame
         );
 
         _monsters.Add(monsterAddress, monster);
-        Monsters.Add(monster);
+        lock (Monsters)
+            Monsters.Add(monster);
 
         this.Dispatch(_onMonsterSpawn, monster);
     }
@@ -337,7 +338,8 @@ public sealed class MHRGame : CommonGame
 
         _monsters.Remove(address);
         _damageDone.Remove(address);
-        Monsters.Remove(monster);
+        lock (Monsters)
+            Monsters.Remove(monster);
 
         this.Dispatch(_onMonsterDespawn, monster);
 
