@@ -207,6 +207,30 @@ internal static partial class Program
             scans.Length == 2 && scans[1].Contains(",BeforeTick,1,"), "one final interval before the first tick");
     }
 
+    private static void CheckProfilePreference()
+    {
+        var clock = new RecordingClock();
+        var log = new PerformanceLog(clock) { ProfileOnStart = true };
+        log.Toggle();
+        Check(log.IsProfiling && log.ProfileAction == "Renew (30:00 left)", "automatic profile countdown");
+        log.ProfileOnStart.Value = false;
+        Check(log.IsProfiling, "preference changes only the next recording");
+        _ = log.Stop();
+        log.Toggle();
+        Until(() => log.IsRecording, "queued ordinary recording");
+        Check(!log.IsProfiling && Sources(log).Listener == null, "queued restart respects opt-out");
+        log.ProfileOnStart.Value = true;
+        Check(!log.IsProfiling, "enabling the preference does not start a capture");
+        _ = log.Stop();
+        log.Toggle();
+        Until(() => log.IsRecording, "queued profiled recording");
+        Check(log.IsProfiling, "queued restart respects opt-in");
+        log.Profile(false);
+        clock.Tick();
+        Check(log.IsRecording && !log.IsProfiling, "manual end persists until next session");
+        StopTwice(log);
+    }
+
     private static void CheckProfiling()
     {
         var clock = new RecordingClock();

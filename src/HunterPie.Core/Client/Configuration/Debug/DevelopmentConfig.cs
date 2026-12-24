@@ -14,6 +14,8 @@ namespace HunterPie.Core.Client.Configuration.Debug;
     dependsOnFeature: FeatureFlags.FEATURE_ADVANCED_DEV)]
 public class DevelopmentConfig : ISettings
 {
+    public Observable<bool> ProfileAllocationsOnDebugStart { get; set; } = true;
+
     [ConfigurationProperty("DEV_OVERLAY_MANAGER_DEBUGGER_ENABLED", requiresRestart: false, group: CommonConfigurationGroups.DEVELOPMENT)]
     public Observable<bool> IsOverlayManagerDebugEnabled { get; set; } = false;
 
