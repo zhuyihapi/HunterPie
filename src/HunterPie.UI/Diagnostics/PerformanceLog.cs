@@ -145,7 +145,8 @@ public sealed class PerformanceLog : Bindable
 
     public void RecordFrame(TimeSpan time) => _session?.Counters.RecordFrame(time);
 
-    internal GapTrace? GapTiming => _session?.Counters.Trace;
+    // The writer keeps its session until Finish, after recording sources detach.
+    internal GapTrace? GapTiming => IsRecording ? _session?.Counters.Trace : null;
 
     public void RecordScan(TimeSpan elapsed)
     {

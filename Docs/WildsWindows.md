@@ -41,7 +41,11 @@ have null percentiles. These are WPF rendering-time intervals, not game frames.
 
 For a separate diagnostic run, set `$env:HUNTERPIE_GAP_TRACE = '1'` before
 starting HunterPie and turn on Debug recording. Remove the variable before
-launching ordinary runs. No allocation profile is needed. Each summary adds
+launching ordinary runs. On builds with **Profile allocations when Debug starts**
+(#83), clear it **before** starting Debug for both trace and ordinary comparisons.
+Keep allocation profiling off throughout. Ending a profile leaves allocation
+files behind and the four-member analysis rejects the entire session. Start a
+fresh recording with the checkbox cleared if profiling started. Each summary adds
 one snapshot for the longest monotonic callback interval (`callback_max_ms`).
 The other six fields are milliseconds from the same recording-local stopwatch
 origin. Subtract the gap from `callback_end_ms` to locate its start. Compare

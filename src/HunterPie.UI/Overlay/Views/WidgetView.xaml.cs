@@ -26,8 +26,15 @@ public partial class WidgetView
 
     public WidgetContext Context => (WidgetContext)DataContext;
 
-    public WidgetView()
+    private readonly Diagnostics.PerformanceLog _log;
+    private readonly EventHandler _layoutUpdated;
+
+    public WidgetView() : this(Diagnostics.PerformanceLog.Current) { }
+
+    internal WidgetView(Diagnostics.PerformanceLog log, EventHandler layoutUpdated = null)
     {
+        _log = log;
+        _layoutUpdated = layoutUpdated ?? ((_, _) => _log.GapTiming?.Layout());
         InitializeComponent();
 
         _topmost.Tick += (_, _) => ForceAlwaysOnTop();
@@ -38,12 +45,12 @@ public partial class WidgetView
     private void Observe()
     {
         _topmost.Stop();
-        LayoutUpdated -= OnLayoutUpdated;
+        LayoutUpdated -= _layoutUpdated;
         CompositionTarget.Rendering -= OnRender;
         if (_observed != null)
         {
             _observed.DevelopmentSettings.IsRenderTimeEnabled.PropertyChanged -= MetricsChanged;
-            Diagnostics.PerformanceLog.Current.PropertyChanged -= MetricsChanged;
+            _log.PropertyChanged -= MetricsChanged;
             _observed.ResetRenderTime();
             _observed = null;
         }
@@ -52,7 +59,7 @@ public partial class WidgetView
             return;
         _observed = Context;
         _observed.DevelopmentSettings.IsRenderTimeEnabled.PropertyChanged += MetricsChanged;
-        Diagnostics.PerformanceLog.Current.PropertyChanged += MetricsChanged;
+        _log.PropertyChanged += MetricsChanged;
         RefreshMetrics();
         ForceAlwaysOnTop();
         _topmost.Start();
@@ -70,13 +77,13 @@ public partial class WidgetView
 
     private void RefreshMetrics()
     {
-        LayoutUpdated -= OnLayoutUpdated;
+        LayoutUpdated -= _layoutUpdated;
         CompositionTarget.Rendering -= OnRender;
-        if (_observed != null && Diagnostics.PerformanceLog.Current.GapTiming != null)
-            LayoutUpdated += OnLayoutUpdated;
+        if (_observed != null && _log.GapTiming != null)
+            LayoutUpdated += _layoutUpdated;
         _observed?.ResetRenderTime();
         if (_observed != null && (_observed.DevelopmentSettings.IsRenderTimeEnabled.Value ||
-            Diagnostics.PerformanceLog.Current.IsRecording))
+            _log.IsRecording))
             CompositionTarget.Rendering += OnRender;
     }
 
@@ -94,13 +101,11 @@ public partial class WidgetView
         User32.SetWindowLong(hWnd, User32.GWL_EXSTYLE, styles);
     }
 
-    private void OnLayoutUpdated(object sender, EventArgs e) => Diagnostics.PerformanceLog.Current.GapTiming?.Layout();
-
     private void OnRender(object sender, object e)
     {
         if (_observed == null || e is not RenderingEventArgs frame)
             return;
-        Diagnostics.PerformanceLog.Current.RecordFrame(frame.RenderingTime);
+        _log.RecordFrame(frame.RenderingTime);
         _observed.UpdateRenderTime(frame.RenderingTime);
     }
 
