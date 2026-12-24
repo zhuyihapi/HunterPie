@@ -225,7 +225,8 @@ internal static partial class Program
     private static void CheckPerformanceLog()
     {
         var log = PerformanceLog.Current;
-        Check(!log.IsRecording, "recording disabled by default");
+        Check(!log.IsRecording && !log.IsProfiling && log.ProfileOnStart.Value,
+            "automatic profiling waits for an explicit Debug start");
         string idle = log.Status;
         log.Toggle();
         string path = Path.Combine(PerformanceLog.Folder, log.Status);
@@ -236,7 +237,7 @@ internal static partial class Program
         log.RecordFrame(TimeSpan.FromMilliseconds(10));
         log.RecordFrame(TimeSpan.FromMilliseconds(10));
         log.RecordFrame(TimeSpan.FromMilliseconds(26));
-        log.Profile(true);
+        Check(log.IsProfiling && HunterPie.Core.Domain.Scannable.MeasureAllocations, "Debug starts allocation profiling by default");
         Thread.Sleep(260);
         for (int i = 0; i < 300; i++)
             GC.KeepAlive(new byte[30000]);
@@ -263,6 +264,7 @@ internal static partial class Program
         CheckAllocationBacklog(false);
         CheckAllocationBacklog(true);
         CheckImmediateStop();
+        CheckProfilePreference();
         CheckProfiling();
         CheckProfileFailure();
         CheckBlockedAllocationWriters();

@@ -42,7 +42,11 @@ public sealed class PerformanceLog : Bindable
     private volatile Session? _session;
     private volatile GameInfo _game = new("None", null);
 
-    public static PerformanceLog Current { get; } = new();
+    public static PerformanceLog Current { get; } = new()
+    {
+        ProfileOnStart = ClientConfig.Config.Development.ProfileAllocationsOnDebugStart
+    };
+    public Observable<bool> ProfileOnStart { get; internal init; } = false;
     public static string Folder => ClientInfo.GetPathFor("PerformanceLogs");
     public string Status { get; private set => SetValue(ref field, value); } = Idle;
     public bool IsRecording { get; private set => SetValue(ref field, value); }
@@ -200,6 +204,11 @@ public sealed class PerformanceLog : Bindable
         Status = name;
         IsRecording = true;
         CanMark = true;
+        if (ProfileOnStart.Value)
+        {
+            session.Capture.StartOrRenew();
+            session.UpdateDisplay();
+        }
     }
 
     internal static string FormatEvent(WildsRow e) =>
