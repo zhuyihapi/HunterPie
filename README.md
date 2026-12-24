@@ -3,7 +3,7 @@
 [![CodeQL](https://github.com/zhuyihapi/HunterPie/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/zhuyihapi/HunterPie/actions/workflows/codeql.yml)
 [![Windows tests](https://github.com/zhuyihapi/HunterPie/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zhuyihapi/HunterPie/actions/workflows/ci.yml)
 [![Tests passed](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fzhuyihapi%2FHunterPie%2Fbadges%2Ftests.json)](https://github.com/zhuyihapi/HunterPie/actions/workflows/ci.yml?query=branch%3Amain)
-[![Core suite line coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fzhuyihapi%2FHunterPie%2Fbadges%2Fcoverage.json)](#tests-and-coverage)
+[![Managed line coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fzhuyihapi%2FHunterPie%2Fbadges%2Fcoverage.json)](#tests-and-coverage)
 
 This fork of [HunterPie](https://github.com/Haato3o/HunterPie-v2), a Windows overlay for Monster Hunter, focuses on improving performance, streamlining features and components, and strengthening automated testing.
 
@@ -57,11 +57,22 @@ Wait for the saved message, select **Stop**, then open **Logs → Exports**. Rev
 
 ## Tests and coverage
 
-The test count and coverage badges update after successful Windows checks on `main`. The count includes only passing Core suite tests. Coverage measures lines exercised by the Core tests across **Core, DI, Integrations, and Platforms**. WPF checks run separately. The desktop app and native code are excluded.
+The badges update after successful Windows checks on `main`. The test count includes passing MSTest cases across five suites, counting each data row once. Line coverage combines hits across those suites for **Core, DI, Integrations and Platforms**. The desktop app, UI and native code are outside the coverage denominator. The WPF executable runs separately and must also pass.
 
-See [Windows test runs](https://github.com/zhuyihapi/HunterPie/actions/workflows/ci.yml) for coverage summaries and downloadable Cobertura reports.
+See [Windows test runs](https://github.com/zhuyihapi/HunterPie/actions/workflows/ci.yml) for summaries and per-suite TRX and Cobertura reports.
 
-Run `pwsh -File Scripts/Test-Windows.ps1` locally with the .NET 10 SDK and the Localization submodule initialized.
+With the .NET 10 SDK on Windows x64 and the Localization submodule initialized, run `pwsh -File Scripts/Test-Windows.ps1` from the repository root. To run one suite during development, pick the corresponding command.
+
+```powershell
+dotnet test tests/HunterPie.Core.Tests -c Release
+dotnet test tests/HunterPie.DI.Tests -c Release
+dotnet test tests/HunterPie.Integrations.Tests -c Release
+dotnet test tests/HunterPie.Platforms.Tests -c Release
+dotnet test tests/HunterPie.Tests -c Release
+dotnet run --project tests/HunterPie.UI.Tests -c Release
+```
+
+Application and WPF tests reference the desktop project directly. The Integrations suite shares the startup mapper registration source and monster XML so scanner tests can target plain `net10.0` without loading WPF. Shared fixtures live under `tests/Shared`. No test project references another test project.
 
 
 ## Documentation

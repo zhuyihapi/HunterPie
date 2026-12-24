@@ -12,17 +12,15 @@ try {
     $coverage = @{}
     $passed = 0
     $summary = @('### Windows test results')
-    $root = if (Test-Path tests/Directory.Build.props) { 'tests' } else { '.' }
-    $suites = @(Get-ChildItem $root -Directory -Filter 'HunterPie*.Tests' |
-        Where-Object Name -ne 'HunterPie.UI.Tests' | Sort-Object Name)
-    if (!$suites.Count) { throw 'No MSTest suites found.' }
+    $suites = 'HunterPie.Core.Tests', 'HunterPie.DI.Tests', 'HunterPie.Integrations.Tests',
+              'HunterPie.Platforms.Tests', 'HunterPie.Tests'
     foreach ($suite in $suites) {
-        $out = Join-Path $Results $suite.Name
+        $out = Join-Path $Results $suite
         if (Test-Path $out) { throw "Use a fresh results directory. Already exists: $out" }
-        & $dotnet test $suite.FullName -c Release --settings Scripts/Coverage.runsettings --collect:"XPlat Code Coverage" --results-directory $out --logger trx
-        if ($LASTEXITCODE) { throw "$($suite.Name) failed." }
+        & $dotnet test "tests/$suite" -c Release "-p:SolutionDir=$pwd\" --settings Scripts/Coverage.runsettings --collect:"XPlat Code Coverage" --results-directory $out --logger trx
+        if ($LASTEXITCODE) { throw "$suite failed." }
         $count = Add-SuiteResults $out $coverage
-        $summary += "- $($suite.Name) passed: $count"
+        $summary += "- $suite passed: $count"
         $passed += $count
     }
     $assemblies = 'HunterPie.Core', 'HunterPie.DI', 'HunterPie.Integrations', 'HunterPie.Platforms'
@@ -36,7 +34,7 @@ try {
     $summary += "- branches covered: $((Get-CoverageTotals $coverage $assemblies Branches).Display)"
     $summary
     if ($env:GITHUB_STEP_SUMMARY) { $summary >> $env:GITHUB_STEP_SUMMARY }
-    & $dotnet run --project "$root/HunterPie.UI.Tests" -c Release
+    & $dotnet run --project tests/HunterPie.UI.Tests -c Release "-p:SolutionDir=$pwd\"
     if ($LASTEXITCODE) { throw 'WPF checks failed.' }
     if ($env:GITHUB_OUTPUT) {
         "passed=$passed" >> $env:GITHUB_OUTPUT
