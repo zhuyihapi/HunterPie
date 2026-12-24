@@ -1,5 +1,6 @@
 # Visual Studio, Rider and F# tooling
 .vs/
+/.vscode/
 *.vssettings
 .idea/
 .fake/
