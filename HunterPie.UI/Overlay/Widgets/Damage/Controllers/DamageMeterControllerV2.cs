@@ -2,7 +2,9 @@
 using HunterPie.Core.Client.Configuration.Overlay;
 using HunterPie.Core.Extensions;
 using HunterPie.Core.Game;
+using HunterPie.Core.Game.Entity.Game;
 using HunterPie.Core.Game.Entity.Game.Quest;
+using HunterPie.Core.Game.Entity.Player;
 using HunterPie.Core.Game.Entity.Party;
 using HunterPie.Core.Game.Enums;
 using HunterPie.Core.Game.Events;
@@ -20,6 +22,8 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading;
+using System.Windows.Threading;
 using System.Windows;
 using System.Windows.Media;
 using Color = System.Windows.Media.Color;
@@ -41,7 +45,10 @@ public class DamageMeterControllerV2 : IContextHandler
 
     private readonly ConcurrentDictionary<IPartyMember, PartyMemberContext> _members = new();
     private readonly ConcurrentDictionary<IPartyMember, PetViewModel> _pets = new();
-    private IQuest? _observedQuest;
+    private readonly Dispatcher _dispatcher;
+    private Attachment? _requested;
+    private Attachment? _attached;
+    private Action? _detachQuest;
     private int _windowSecondsCount;
 
     public DamageMeterControllerV2(
@@ -56,8 +63,8 @@ public class DamageMeterControllerV2 : IContextHandler
         _viewModelSnapshot = viewModel;
         _widgetContext = widgetContext;
 
+        _dispatcher = viewModel.UIThread;
         HookEvents();
-        UpdateData();
     }
 
     private void UpdateData()
@@ -75,143 +82,197 @@ public class DamageMeterControllerV2 : IContextHandler
 
     public void HookEvents()
     {
-        _context.Game.Player.Party.OnMemberJoin += OnMemberJoin;
-        _context.Game.Player.Party.OnMemberLeave += OnMemberLeave;
-        _context.Game.Player.OnVillageEnter += OnVillageStateUpdate;
-        _context.Game.Player.OnVillageLeave += OnVillageStateUpdate;
-        _context.Game.Player.OnStageUpdate += OnStageUpdate;
-        _context.Game.OnTimeElapsedChange += OnTimeElapsedChange;
-        _context.Game.OnQuestStart += OnQuestStart;
-        _context.Game.OnQuestEnd += OnQuestEnd;
-        _config.PlotSamplingInSeconds.PropertyChanged += OnPlotSlidingWindowChange;
-        _config.ShowOnlySelf.PropertyChanged += OnShowOnlySelfChange;
-
-        ObserveQuest(_context.Game.Quest);
+        if (Interlocked.CompareExchange(ref _requested, new Attachment(this), null) == null)
+            ReconcileAttachment();
     }
 
     public void UnhookEvents()
     {
-        _context.Game.Player.Party.OnMemberJoin -= OnMemberJoin;
-        _context.Game.Player.Party.OnMemberLeave -= OnMemberLeave;
-        _context.Game.Player.OnVillageEnter -= OnVillageStateUpdate;
-        _context.Game.Player.OnVillageLeave -= OnVillageStateUpdate;
-        _context.Game.Player.OnStageUpdate -= OnStageUpdate;
-        _context.Game.OnTimeElapsedChange -= OnTimeElapsedChange;
-        _context.Game.OnQuestStart -= OnQuestStart;
-        _context.Game.OnQuestEnd -= OnQuestEnd;
-        _config.PlotSamplingInSeconds.PropertyChanged -= OnPlotSlidingWindowChange;
-        _config.ShowOnlySelf.PropertyChanged -= OnShowOnlySelfChange;
+        // Invalidate even callbacks already copied by a worker before unsubscribing.
+        Interlocked.Exchange(ref _requested, null);
+        ReconcileAttachment();
+    }
 
-        foreach (IPartyMember member in _members.Keys)
-            HandleMemberLeave(member);
+    private void ReconcileAttachment()
+    {
+        if (!_dispatcher.CheckAccess())
+        {
+            _dispatcher.BeginInvoke(ReconcileAttachment);
+            return;
+        }
 
-        ObserveQuest(null);
+        var next = Volatile.Read(ref _requested);
+        if (_attached == next)
+            return;
+
+        if (_attached != null)
+        {
+            _attached.Detach();
+            ObserveQuest(null);
+            foreach (IPartyMember member in _members.Keys)
+                HandleMemberLeave(member);
+            foreach (IPartyMember pet in _pets.Keys)
+                HandleMemberLeave(pet);
+            _viewModel.Pets.Members.Clear();
+            _windowSecondsCount = 0;
+        }
+
+        _attached = next;
+        if (next != null)
+        {
+            next.Attach();
+            ObserveQuest(_context.Game.Quest);
+            UpdateData();
+        }
+    }
+
+    // Each hook owns distinct delegates. An old invocation cannot borrow a new
+    // attachment's identity, even if the controller has already been reloaded.
+    private sealed class Attachment(DamageMeterControllerV2 owner)
+    {
+        private readonly IGame _game = owner._context.Game;
+        private readonly IPlayer _player = owner._context.Game.Player;
+        private readonly IParty _party = owner._context.Game.Player.Party;
+
+        internal void Attach()
+        {
+            _party.OnMemberJoin += Join;
+            _party.OnMemberLeave += Leave;
+            _player.OnVillageEnter += Village;
+            _player.OnVillageLeave += Village;
+            _player.OnStageUpdate += Stage;
+            _game.OnTimeElapsedChange += Time;
+            _game.OnQuestStart += Start;
+            _game.OnQuestEnd += End;
+            owner._config.PlotSamplingInSeconds.PropertyChanged += Sampling;
+            owner._config.ShowOnlySelf.PropertyChanged += Selection;
+        }
+
+        internal void Detach()
+        {
+            _party.OnMemberJoin -= Join;
+            _party.OnMemberLeave -= Leave;
+            _player.OnVillageEnter -= Village;
+            _player.OnVillageLeave -= Village;
+            _player.OnStageUpdate -= Stage;
+            _game.OnTimeElapsedChange -= Time;
+            _game.OnQuestStart -= Start;
+            _game.OnQuestEnd -= End;
+            owner._config.PlotSamplingInSeconds.PropertyChanged -= Sampling;
+            owner._config.ShowOnlySelf.PropertyChanged -= Selection;
+        }
+
+        internal void Post(Action apply)
+        {
+            owner._dispatcher.BeginInvoke(() =>
+            {
+                if (Volatile.Read(ref owner._requested) == this)
+                    apply();
+            });
+        }
+
+        private void Join(object? sender, IPartyMember member) => Post(() => owner.HandleMemberJoin(member));
+        private void Leave(object? sender, IPartyMember member) => Post(() => owner.HandleMemberLeave(member));
+        private void Start(object? sender, IQuest quest) => Post(() => owner.StartQuest(quest));
+        private void End(object? sender, QuestEndEventArgs e) => Post(() => owner.EndQuest(e));
+        private void Stage(object? sender, EventArgs e)
+        {
+            if (_game.Quest == null)
+                Post(owner.RefreshStage);
+        }
+
+        private void Selection(object? sender, PropertyChangedEventArgs e) => Post(owner.UpdateSelection);
+        private void Sampling(object? sender, PropertyChangedEventArgs e) => Post(owner.UpdateSampling);
+        private void Village(object? sender, EventArgs e) => Post(owner.UpdateVillage);
+        private void Time(object? sender, TimeElapsedChangeEventArgs e) => Post(() => owner.UpdateTime(e));
     }
 
     private void ObserveQuest(IQuest? quest)
     {
-        if (_observedQuest != null)
-            _observedQuest.OnDeathCounterChange -= OnDeathCounterChange;
-        _observedQuest = quest;
-        if (quest != null)
-            quest.OnDeathCounterChange += OnDeathCounterChange;
-    }
+        _detachQuest?.Invoke();
+        _detachQuest = null;
+        if (quest == null || _attached is not { } attachment)
+            return;
 
-    private void OnShowOnlySelfChange(object? sender, PropertyChangedEventArgs e) => _viewModel.UIThread.BeginInvoke(
-        () =>
+        void Detach() => quest.OnDeathCounterChange -= Deaths;
+        void Deaths(object? sender, CounterChangeEventArgs e) => attachment.Post(() =>
         {
-            bool shouldHideOthers = _config.ShowOnlySelf.Value;
-            _members.Values.ForEach(it =>
-            {
-                it.ViewModel.IsVisible = it.ViewModel.IsUser || !shouldHideOthers;
-                it.Plot.Series.Visibility = it.ViewModel.IsVisible
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
-            });
+            if (_detachQuest != Detach)
+                return;
+            _viewModel.MaxDeaths = e.Max;
+            _viewModel.Deaths = e.Current;
         });
 
-    private void OnPlotSlidingWindowChange(object? sender, PropertyChangedEventArgs e)
+        _detachQuest = Detach;
+        quest.OnDeathCounterChange += Deaths;
+    }
+
+    private void UpdateSelection()
+    {
+        bool shouldHideOthers = _config.ShowOnlySelf.Value;
+        _members.Values.ForEach(it =>
+        {
+            it.ViewModel.IsVisible = it.ViewModel.IsUser || !shouldHideOthers;
+            it.Plot.Series.Visibility = it.ViewModel.IsVisible
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        });
+    }
+
+    private void UpdateSampling()
     {
         _members.Values.ForEach(it => it.DamageHistory.AdjustSize((int)_config.PlotSamplingInSeconds.Current));
     }
 
-    private void OnDeathCounterChange(object? sender, CounterChangeEventArgs e)
+    private void EndQuest(QuestEndEventArgs e)
     {
-        _viewModel.MaxDeaths = e.Max;
-        _viewModel.Deaths = e.Current;
+        ObserveQuest(null);
+        ClearMembers();
+        _pets.Clear();
+        _viewModel.TimeElapsed = e.TimeElapsed.TotalSeconds;
+        _viewModelSnapshot = _viewModel;
+        _widgetContext.ViewModel = _viewModelSnapshot;
+        _viewModel = new MeterViewModelV2(_config);
     }
 
-    private void OnQuestEnd(object? sender, QuestEndEventArgs e)
+    private void StartQuest(IQuest e)
     {
-        _viewModel.UIThread.BeginInvoke(() =>
-        {
-            ObserveQuest(null);
-            ClearMembers();
-            _pets.Clear();
-
-            _viewModel.TimeElapsed = e.TimeElapsed.TotalSeconds;
-            _viewModelSnapshot = _viewModel;
-            _widgetContext.ViewModel = _viewModelSnapshot;
-
-            _viewModel = new MeterViewModelV2(_config);
-        });
+        _widgetContext.ViewModel = _viewModel;
+        _pets.Clear();
+        ClearMembers();
+        _viewModel.Players.Clear();
+        _viewModel.Pets.Members.Clear();
+        _logger.CatchAndLog(_viewModel.Series.Clear);
+        foreach (IPartyMember member in _context.Game.Player.Party.Members)
+            HandleMemberJoin(member);
+        ObserveQuest(e);
+        _viewModel.MaxDeaths = e.MaxDeaths;
+        _viewModel.Deaths = e.Deaths;
+        _viewModel.InHuntingZone = true;
     }
 
-    private void OnQuestStart(object? sender, IQuest e)
+    private void RefreshStage()
     {
-        _viewModel.UIThread.BeginInvoke(() =>
-        {
-            _widgetContext.ViewModel = _viewModel;
-
-            _pets.Clear();
-            ClearMembers();
-            _viewModel.Players.Clear();
-            _viewModel.Pets.Members.Clear();
-            _logger.CatchAndLog(_viewModel.Series.Clear);
-
-            foreach (IPartyMember member in _context.Game.Player.Party.Members)
-                HandleMemberJoin(member);
-
-            ObserveQuest(e);
-            _viewModel.MaxDeaths = e.MaxDeaths;
-            _viewModel.Deaths = e.Deaths;
-
-            _viewModel.InHuntingZone = true;
-        });
+        _widgetContext.ViewModel = _viewModel;
+        _pets.Clear();
+        ClearMembers();
+        _viewModel.Players.Clear();
+        _viewModel.Pets.Members.Clear();
+        _logger.CatchAndLog(_viewModel.Series.Clear);
+        foreach (IPartyMember member in _context.Game.Player.Party.Members)
+            HandleMemberJoin(member);
+        _viewModel.MaxDeaths = 0;
+        _viewModel.InHuntingZone = _context.Game.Player.InHuntingZone;
     }
 
-    private void OnStageUpdate(object? sender, EventArgs e)
-    {
-        if (_context.Game.Quest is not null)
-            return;
-
-        _viewModel.UIThread.BeginInvoke(() =>
-        {
-            _widgetContext.ViewModel = _viewModel;
-
-            ClearMembers();
-            _viewModel.Players.Clear();
-            _viewModel.Pets.Members.Clear();
-            _logger.CatchAndLog(_viewModel.Series.Clear);
-
-            foreach (IPartyMember member in _context.Game.Player.Party.Members)
-                HandleMemberJoin(member);
-
-            _viewModel.MaxDeaths = 0;
-
-            _viewModel.InHuntingZone = _context.Game.Player.InHuntingZone;
-        });
-    }
-
-
-    private void OnVillageStateUpdate(object? sender, EventArgs e)
+    private void UpdateVillage()
     {
         bool isVisibleArea = _context.Game.Player.InHuntingZone || _context.Game.Quest is not null;
         _viewModelSnapshot.InHuntingZone = isVisibleArea;
         _viewModel.InHuntingZone = isVisibleArea;
     }
 
-    private void OnTimeElapsedChange(object? sender, TimeElapsedChangeEventArgs e)
+    private void UpdateTime(TimeElapsedChangeEventArgs e)
     {
         const double precision = 0.5;
         double lastUpdate = _viewModel.TimeElapsed % precision;
@@ -224,19 +285,10 @@ public class DamageMeterControllerV2 : IContextHandler
         if (!canUpdate)
             return;
 
-        _viewModel.UIThread.BeginInvoke(() =>
-        {
-            CalculatePlayerSeries();
-            CalculatePetsDamage();
-            _viewModel.SortMembers();
-        });
+        CalculatePlayerSeries();
+        CalculatePetsDamage();
+        _viewModel.SortMembers();
     }
-
-    private void OnMemberLeave(object? sender, IPartyMember e) =>
-        _viewModel.UIThread.BeginInvoke(() => HandleMemberLeave(e));
-
-    private void OnMemberJoin(object? sender, IPartyMember e) =>
-        _viewModel.UIThread.BeginInvoke(() => HandleMemberJoin(e));
 
     private void OnWeaponChange(object? sender, IPartyMember e)
     {

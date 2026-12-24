@@ -19,9 +19,9 @@ internal static class Program
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         if (args.Length != 2 || args[0] is not ("legacy" or "bounded") ||
-            (args[1] is not ("show" or "profile") && (!int.TryParse(args[1], out int runs) || runs < 1)))
+            (args[1] is not ("show" or "profile" or "handlers") && (!int.TryParse(args[1], out int runs) || runs < 1)))
         {
-            Console.Error.WriteLine("Usage: Replay <legacy|bounded> <run-count|show|profile>");
+            Console.Error.WriteLine("Usage: Replay <legacy|bounded> <run-count|show|profile|handlers>");
             Environment.ExitCode = 2;
             return;
         }
@@ -34,7 +34,15 @@ internal static class Program
                     Run(args[0], run, 1, rolling, show: true);
             return;
         }
-        Console.WriteLine("variant,run,mode,history,window,updates,retained,plotted,pointHandlers,updateUs,layoutUs,bytesPerUpdate,gen2,pauseMs,renderGapP95Ms,renderGapMaxMs");
+        if (args[1] == "handlers")
+        {
+            Console.WriteLine("variant,mode,history,window,pointHandlers");
+            for (int mode = 0; mode <= 2; mode++)
+                foreach (bool rolling in new[] { false, true })
+                    Run(args[0], 1, mode, rolling, inspect: true);
+            return;
+        }
+        Console.WriteLine("variant,run,mode,history,window,updates,retained,plotted,updateUs,layoutUs,bytesPerUpdate,gen2,pauseMs,renderGapP95Ms,renderGapMaxMs");
         if (args[1] == "profile")
         {
             Run(args[0], 1, 2, false, 2);
@@ -51,7 +59,7 @@ internal static class Program
         }
     }
 
-    private static void Run(string variant, int run, int mode, bool rolling, int windows = 5, bool show = false)
+    private static void Run(string variant, int run, int mode, bool rolling, int windows = 5, bool show = false, bool inspect = false)
     {
         var series = new SeriesCollection();
         var chart = new CartesianChart
@@ -134,13 +142,22 @@ internal static class Program
                 last = now;
             }
             if (show) continue;
-            double bytes = (GC.GetTotalAllocatedBytes(true) - startBytes) / (double)count;
+            // Close all measurement intervals before any post-processing.
+            long endBytes = GC.GetTotalAllocatedBytes(true);
+            int endGen = GC.CollectionCount(2);
+            TimeSpan endPause = GC.GetTotalPauseDuration();
+            if (inspect)
+            {
+                // Reflection allocates, so this pass never contributes timing or GC rows.
+                int handlers = old.Sum(list => list.Sum(p => typeof(ObservablePoint)
+                    .GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    .Sum(f => (f.GetValue(p) as Delegate)?.GetInvocationList().Length ?? 0)));
+                Console.WriteLine($"{variant},{mode},{(rolling ? "rolling" : "full")},{window},{handlers}");
+                continue;
+            }
+            double bytes = (endBytes - startBytes) / (double)count;
             Array.Sort(gaps, 0, count);
-            // Outside the timed loop. The bounded series uses non-observable Point structs.
-            int handlers = old.Sum(list => list.Sum(p => typeof(ObservablePoint)
-                .GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
-                .Sum(f => (f.GetValue(p) as Delegate)?.GetInvocationList().Length ?? 0)));
-            Console.WriteLine($"{variant},{run},{mode},{(rolling ? "rolling" : "full")},{window},{count},{retained},{(mode == 2 ? displayed : 0)},{handlers},{update/count:F2},{layout/count:F2},{bytes:F1},{GC.CollectionCount(2)-gen},{(GC.GetTotalPauseDuration()-pause).TotalMilliseconds:F2},{gaps[(int)Math.Ceiling(count*.95)-1]:F3},{gaps[count-1]:F3}");
+            Console.WriteLine($"{variant},{run},{mode},{(rolling ? "rolling" : "full")},{window},{count},{retained},{(mode == 2 ? displayed : 0)},{update/count:F2},{layout/count:F2},{bytes:F1},{endGen-gen},{(endPause-pause).TotalMilliseconds:F2},{gaps[(int)Math.Ceiling(count*.95)-1]:F3},{gaps[count-1]:F3}");
             last = Stopwatch.GetTimestamp();
         }
         if (show)

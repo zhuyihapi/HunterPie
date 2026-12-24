@@ -12,14 +12,17 @@ $replay = "Scripts/DamageChartReplay/bin/Release/net10.0-windows/Replay.dll"
 foreach ($variant in "legacy","bounded") {
     dotnet $replay $variant 3
     dotnet $replay $variant show
+    dotnet $replay $variant handlers
 }
 ```
 
 [Individual results](results.csv) contain three runs for each cell. Mode 0 collapses the meter, 1 displays bars only and 2 displays bars and LiveCharts.Wpf 0.9.7. Runs reverse mode and history order on the second pass. The legacy loop reproduces the ObservablePoint, front removal and MaxBy path at 25d03c2a. The bounded loop links the production DamagePlot source. Both use the same eight synthetic cumulative damage streams divided by elapsed seconds. Each run starts at zero then advances 1,800 half-second ticks over 15 simulated minutes. Window 0 records initialization before the first forced chart update. Windows 1 through 5 each cover 360 updates. The first includes initial chart work. Compare 2 and 5 for steady state.
 
-The harness isolates the chart using eight progress bars, a 400 by 240 DIP offscreen surface at 96 DPI and a 120 DIP chart. There is one synchronous bitmap render per tick with no wall-clock frame limiter, animations, hover or tooltips. The same layout and rendering schedule apply across cases. Update time includes synthetic acquisition, bars, series, axis and forced chart update when visible. Layout measures explicit measure, arrange and UpdateLayout. Gap measures the interval between completed renders including dispatcher drain. These are accelerated work intervals, not on-screen frame drops. Process-wide allocated bytes include WPF, layout and rendering. GC pause time uses GetTotalPauseDuration. Counts are end-of-window retained samples and points submitted for visible rendering. Handler counts inspect delegates on retained ObservablePoint instances outside timed updates. Point structs have no per-point handlers. The controller tests separately check event subscriptions across quests.
+The harness isolates the chart using eight progress bars, a 400 by 240 DIP offscreen surface at 96 DPI and a 120 DIP chart. There is one synchronous bitmap render per tick with no wall-clock frame limiter, animations, hover or tooltips. The same layout and rendering schedule apply across cases. Update time includes synthetic acquisition, bars, series, axis and forced chart update when visible. Layout measures explicit measure, arrange and UpdateLayout. Gap measures the interval between completed renders including dispatcher drain. These are accelerated work intervals, not on-screen frame drops. Process-wide allocated bytes include WPF, layout and rendering. GC pause time uses GetTotalPauseDuration. Counts are end-of-window retained samples and points submitted for visible rendering. The separate `handlers` pass inspects delegates on retained ObservablePoint instances. Normal runs snapshot bytes, collection counts and pauses at loop exit before sorting or output and omit the pointHandlers column. Point structs have no per-point handlers. The controller tests separately check event subscriptions across quests.
 
 ## Results
+
+**Historical GC measurement caveat.** The checked-in results.csv comes from 8302d4df. That version sampled Gen 2 and pause time after sorting and reflecting over retained points. This extra work grows with legacy history and can also affect the next window. The historical GC columns include that overhead and cannot establish chart-only collection or pause reductions. Update timing and allocated bytes were captured before inspection. Use the revised harness for fresh GC measurements.
 
 Medians across three runs. Allocations are bytes per eight-member update. Each pair compares minutes 0-3 with 12-15.
 
@@ -32,7 +35,7 @@ Medians across three runs. Allocations are bytes per eight-member update. Each p
 | Bars | Full | 41,669 to 133,631 | 30,784 to 31,486 |
 | Chart | Full | 1,207,543 to 10,545,723 | 834,161 to 1,168,754 |
 
-| Visible | Update ms | Layout ms | Gen 2 | GC pause ms | Render gap p95 ms |
+| Visible | Update ms | Layout ms | Gen 2 (includes inspection) | GC pause ms (includes inspection) | Render gap p95 ms |
 |---|---:|---:|---:|---:|---:|
 | Legacy 10 s | 1.33 to 1.03 | 0.54 to 0.41 | 1 to 0 | 22 to 5 | 9.2 to 6.4 |
 | Bounded 10 s | 0.94 to 1.05 | 0.42 to 0.44 | 0 to 0 | 8 to 4 | 6.4 to 6.6 |
