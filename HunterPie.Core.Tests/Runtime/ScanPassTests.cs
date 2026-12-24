@@ -13,8 +13,74 @@ public class ScanPassTests
 {
     private sealed class Source(IScanService service, Func<Task> poll) : Scannable(null!, service)
     {
+        public IScanService Registration => ScanService;
+
         [ScannableMethod]
         private Task Read() => poll();
+    }
+
+    [DataTestMethod, Timeout(10000)]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public async Task RetiredChildrenCannotJoinNextAttachment(bool afterRestart, bool fixedRate)
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var registered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var restarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = new CancellationTokenSource();
+        using var again = new CancellationTokenSource();
+        int stale = 0, live = 0, marker = 0;
+        using var service = new ScanLoop(_ =>
+        {
+            if (Volatile.Read(ref marker) != 0)
+                completed.TrySetResult();
+        }, () => 10);
+        Task LatePoll()
+        {
+            Interlocked.Increment(ref stale);
+            return Task.CompletedTask;
+        }
+        using var old = new Source(service, async () =>
+        {
+            entered.TrySetResult();
+            await release.Task;
+            _ = new Source(service, LatePoll);
+            registered.TrySetResult();
+        });
+        service.Start(stop.Token, fixedRate);
+        await entered.Task;
+        await stop.CancelAsync();
+        using var fresh = new Source(service, () =>
+        {
+            Interlocked.Increment(ref live);
+            restarted.TrySetResult();
+            return Task.CompletedTask;
+        });
+        if (afterRestart)
+        {
+            service.Start(again.Token, fixedRate);
+            await restarted.Task;
+        }
+        // Also test the inherited service outside the old execution context.
+        using var child = new Source(old.Registration, LatePoll);
+        release.SetResult();
+        await registered.Task;
+        // Wait for a full pass whose snapshot must include any leaked children.
+        using var sentinel = new Source(service, () =>
+        {
+            Volatile.Write(ref marker, 1);
+            return Task.CompletedTask;
+        });
+        if (!afterRestart)
+            service.Start(again.Token, fixedRate);
+        await completed.Task;
+        await again.CancelAsync();
+        Assert.IsTrue(live > 0);
+        Assert.AreEqual(0, stale);
     }
 
     [TestMethod]

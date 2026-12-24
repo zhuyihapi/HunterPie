@@ -37,7 +37,8 @@ public abstract class Scannable : IDisposable
         IScanService scanService)
     {
         Process = process;
-        ScanService = scanService;
+        // Children inherit this attachment even when created outside the polling task.
+        ScanService = scanService is ScanLoop loop ? loop.Registration : scanService;
 
         AppendScannableMethods();
 

@@ -1,3 +1,4 @@
+using HunterPie.Core.Architecture;
 using HunterPie.Core.Domain;
 using System;
 using System.Collections.Generic;
@@ -8,15 +9,27 @@ using System.Threading.Tasks;
 namespace HunterPie.Core.Scan.Service;
 
 // One roster per attachment. Mutations affect the next pass only.
-internal sealed class ScanPass
+internal sealed class ScanPass(Observable<long>? elapsed = null) : IScanService
 {
     private readonly HashSet<Scannable> _members = new();
     private Scannable[]? _snapshot;
+    private bool _retired;
+    public Observable<long> ElapsedTime { get; } = elapsed ?? new(0);
+
+    public void Retire()
+    {
+        lock (_members)
+        {
+            _retired = true;
+            _members.Clear();
+            _snapshot = null;
+        }
+    }
 
     public void Add(Scannable item)
     {
         lock (_members)
-            if (_members.Add(item))
+            if (!_retired && _members.Add(item))
                 _snapshot = null;
     }
 

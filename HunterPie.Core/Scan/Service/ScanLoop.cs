@@ -10,19 +10,36 @@ using System.Threading.Tasks;
 
 namespace HunterPie.Core.Scan.Service;
 
-internal class ScanLoop(Action<TimeSpan> record) : IScanService, IDisposable
+internal class ScanLoop(Action<TimeSpan> record, Func<double>? pollingMilliseconds = null) : IScanService, IDisposable
 {
     private static readonly Meter Metrics = new("HunterPie.Scan");
     private static readonly Histogram<double> Intervals = Metrics.CreateHistogram<double>("scan.interval", "ms");
     private readonly ILogger _logger = LoggerFactory.Create();
     private readonly object _gate = new();
     private ScanPass _pass = new();
+    // Set once on the dedicated worker. Continuations that captured the root
+    // service must still register against the originating attachment.
+    private readonly AsyncLocal<ScanPass?> _executing = new();
     private CancellationTokenRegistration _registration;
     private CancellationTokenSource? _active;
 
-    public Observable<long> ElapsedTime { get; } = 0;
+    public Observable<long> ElapsedTime => Registration.ElapsedTime;
 
-    public void Start(CancellationToken cancellationToken)
+    internal ScanPass Registration
+    {
+        get
+        {
+            if (_executing.Value is { } pass)
+                return pass;
+            lock (_gate)
+                return _pass;
+        }
+    }
+
+    public void Start(CancellationToken cancellationToken) =>
+        Start(cancellationToken, Environment.GetEnvironmentVariable("HUNTERPIE_SCAN_EXPERIMENT") == "1");
+
+    internal void Start(CancellationToken cancellationToken, bool fixedRate)
     {
         lock (_gate)
         {
@@ -39,7 +56,8 @@ internal class ScanLoop(Action<TimeSpan> record) : IScanService, IDisposable
             {
                 try
                 {
-                    ExecuteScanPolling(pass, source.Token);
+                    _executing.Value = pass;
+                    ExecuteScanPolling(pass, source.Token, fixedRate);
                 }
                 finally
                 {
@@ -50,9 +68,8 @@ internal class ScanLoop(Action<TimeSpan> record) : IScanService, IDisposable
         }
     }
 
-    private void ExecuteScanPolling(ScanPass pass, CancellationToken token)
+    private void ExecuteScanPolling(ScanPass pass, CancellationToken token, bool fixedRate)
     {
-        bool fixedRate = Environment.GetEnvironmentVariable("HUNTERPIE_SCAN_EXPERIMENT") == "1";
         long previous = 0;
         while (!token.IsCancellationRequested)
         {
@@ -64,7 +81,7 @@ internal class ScanLoop(Action<TimeSpan> record) : IScanService, IDisposable
             {
                 pass.Run(token, fixedRate ? 8 : int.MaxValue);
                 var elapsed = Stopwatch.GetElapsedTime(start);
-                ElapsedTime.Value = (long)elapsed.TotalMicroseconds;
+                pass.ElapsedTime.Value = (long)elapsed.TotalMicroseconds;
                 record(elapsed);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -76,24 +93,15 @@ internal class ScanLoop(Action<TimeSpan> record) : IScanService, IDisposable
                 _logger.Error(ex.ToString());
             }
 
-            var period = TimeSpan.FromMilliseconds(ClientConfig.Config.Client.PollingRate.Current);
+            var period = TimeSpan.FromMilliseconds(pollingMilliseconds?.Invoke() ?? ClientConfig.Config.Client.PollingRate.Current);
             var delay = ScanPass.Delay(period, Stopwatch.GetElapsedTime(start), fixedRate);
             if (token.WaitHandle.WaitOne((int)Math.Ceiling(delay.TotalMilliseconds)))
                 return;
         }
     }
 
-    public void Add(Scannable scannable)
-    {
-        lock (_gate)
-            _pass.Add(scannable);
-    }
-
-    public void Remove(Scannable scannable)
-    {
-        lock (_gate)
-            _pass.Remove(scannable);
-    }
+    public void Add(Scannable scannable) => Registration.Add(scannable);
+    public void Remove(Scannable scannable) => Registration.Remove(scannable);
 
     private void Stop(CancellationTokenSource source)
     {
@@ -102,7 +110,8 @@ internal class ScanLoop(Action<TimeSpan> record) : IScanService, IDisposable
             if (_active != source)
                 return;
             _active = null;
-            _pass = new();
+            _pass.Retire();
+            _pass = new(_pass.ElapsedTime);
             source.Cancel();
         }
     }
