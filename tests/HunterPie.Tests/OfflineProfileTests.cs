@@ -8,12 +8,34 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json.Linq;
 using System.IO;
 using System.Linq;
+using System.Xml.Linq;
 
 namespace HunterPie.Tests;
 
 [TestClass]
 public class OfflineProfileTests
 {
+    [TestMethod]
+    public void ShippedSettingsCanBeMergedIntoEnglishCatalog()
+    {
+        static string[] Settings(string file) => XDocument.Load(file).Root!
+            .Element("Client")!.Element("Settings")!.Elements("Setting")
+            .Select(setting => setting.Attribute("Id")!.Value).ToArray();
+
+        string folder = ClientInfo.LanguagesPath;
+        string[] english = Settings(Path.Combine(folder, "en-us.xml"));
+        string[] traditional = Settings(Path.Combine(folder, "zh-tw.xml"));
+        CollectionAssert.Contains(traditional, "OVERLAY_ENABLED_STRING");
+        CollectionAssert.Contains(traditional, "OVERLAY_HIDE_WHEN_GAME_UNFOCUS_STRING");
+        CollectionAssert.Contains(traditional, "RENDERING_STRATEGY_STRING");
+
+        foreach (string file in Directory.EnumerateFiles(folder, "*.xml"))
+        {
+            string[] unmatched = Settings(file).Except(english).ToArray();
+            Assert.AreEqual(0, unmatched.Length, $"{Path.GetFileName(file)}: {string.Join(", ", unmatched)}");
+        }
+    }
+
     [TestMethod]
     public void FeatureFlagsIgnoreRetiredEntriesOnLoadAndReload()
     {
@@ -22,22 +44,26 @@ public class OfflineProfileTests
         CollectionAssert.AreEquivalent(keys, flags.Flags.Keys.ToArray());
         Assert.IsTrue(flags.Flags.Values.All(flag => !flag.IsEnabled.Value));
 
-        var original = flags.Flags[keys[0]];
-        var legacy = JObject.Parse(Save(flags));
+        const string metricsKey = "feature_enable_metrics_widget";
+        var metrics = flags.Flags[metricsKey].IsEnabled;
+        var legacy = JObject.Parse(Save(flags.Flags));
         foreach (string key in keys)
             legacy[key]!["IsEnabled"] = true;
         legacy["feature_enable_in_app_notifications"] = legacy[keys[0]]!.DeepClone();
         legacy["feature_enable_rise_dps"] = legacy[keys[1]]!.DeepClone();
         JsonProvider.Populate(legacy.ToString(), flags);
-        JsonProvider.Populate(legacy.ToString(), flags);
+        Assert.IsTrue(metrics.Value);
 
-        Assert.AreSame(original, flags.Flags[keys[0]]);
-        Assert.IsTrue(flags.Flags.Values.All(flag => flag.IsEnabled.Value));
+        legacy[metricsKey]!["IsEnabled"] = false;
+        JsonProvider.Populate(legacy.ToString(), flags);
+        Assert.AreSame(metrics, flags.Flags[metricsKey].IsEnabled);
+        Assert.IsFalse(metrics.Value);
         string saved = Save(flags);
         CollectionAssert.AreEquivalent(keys, JObject.Parse(saved).Properties().Select(p => p.Name).ToArray());
         var loaded = new DefaultFeatureFlags();
         JsonProvider.Populate(saved, loaded);
-        Assert.IsTrue(loaded.Flags.Values.All(flag => flag.IsEnabled.Value));
+        foreach (string key in keys)
+            Assert.AreEqual(key != metricsKey, loaded.Flags[key].IsEnabled.Value, key);
     }
 
     private static string Save(object profile)
