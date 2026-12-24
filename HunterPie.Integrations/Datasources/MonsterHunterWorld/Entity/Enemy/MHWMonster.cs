@@ -59,7 +59,10 @@ public sealed class MHWMonster : CommonMonster
                 this.Dispatch(_onHealthChange);
 
                 if (Health <= 0)
+                {
+                    MonsterLifetime.For(this).End();
                     this.Dispatch(_onDeath);
+                }
             }
         }
     }
@@ -158,6 +161,8 @@ public sealed class MHWMonster : CommonMonster
                 return;
 
             field = value;
+            if (value)
+                MonsterLifetime.For(this).End();
             this.Dispatch(_onCapture, EventArgs.Empty);
         }
     }

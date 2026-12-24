@@ -2,6 +2,8 @@ using HunterPie.Core.Client.Configuration.Enums;
 using HunterPie.Core.Client.Localization;
 using HunterPie.DI;
 using HunterPie.Core.Client.Configuration.Overlay;
+using HunterPie.Core.Architecture.Events;
+using HunterPie.Integrations.Datasources.Common.Entity.Enemy;
 using HunterPie.Core.Game;
 using HunterPie.Core.Game.Entity.Enemy;
 using HunterPie.Core.Game.Entity.Game;
@@ -27,10 +29,23 @@ internal static partial class Program
         public readonly Dictionary<string, Delegate> Events = new();
         public readonly Dictionary<string, object> Values = new();
         public int Inferences;
+        public Action HealthRead;
+        public SmartEvent<IMonsterPart> PartFound;
 
         protected override object Invoke(MethodInfo method, object[] args)
         {
             string name = method.Name;
+            if (name == "get_Health")
+                HealthRead?.Invoke();
+            if (PartFound != null && name is "add_OnNewPartFound" or "remove_OnNewPartFound")
+            {
+                var listener = (EventHandler<IMonsterPart>)args[0];
+                if (name.StartsWith("add_"))
+                    PartFound.Hook(listener);
+                else
+                    PartFound.Unhook(listener);
+                return null;
+            }
             if (name.StartsWith("add_") || name.StartsWith("remove_"))
             {
                 string key = name[(name.IndexOf('_') + 1)..];
@@ -93,12 +108,14 @@ internal static partial class Program
         }
         void Spawn(IMonster m)
         {
-            roster.Add(m);
+            lock (roster)
+                roster.Add(m);
             Raise(game, "OnMonsterSpawn", m);
         }
         void Remove(IMonster m)
         {
-            roster.Remove(m);
+            lock (roster)
+                roster.Remove(m);
             Raise(game, "OnMonsterDespawn", m);
         }
 
@@ -156,6 +173,9 @@ internal static partial class Program
             Check(!FullBar() && model.Monster == null && !model.Monsters.Single().IsAlive, "stale HP cannot revive dead monster");
             var listBar = Find<BossMonsterView>(((Grid)view.Content).Children[0]);
             Check(listBar != null && !Find<Gauge>(listBar).IsVisible, "dead entry also hides the noncompact list gauge");
+            parent.UnhookEvents();
+            parent.HookEvents();
+            Check(!FullBar() && !model.Monsters.Single().IsAlive, "death survives rebinding with stale positive HP");
             Remove(first);
             var replacement = Monster(100);
             Spawn(replacement);
@@ -178,11 +198,85 @@ internal static partial class Program
                 "worker detach cannot clear a newer binding or duplicate subscriptions");
             Raise(replacement, "OnCapture", EventArgs.Empty);
             Check(!FullBar(), "capture hides a positive-health target");
+            Health(replacement, 99);
+            parent.UnhookEvents();
+            parent.HookEvents();
+            Check(!FullBar() && !model.Monsters.Single().IsAlive, "capture survives rebinding before removal");
             Remove(replacement);
             Spawn(Monster(100));
             Check(FullBar(), "selected before removal");
             Remove(roster.Single());
             Check(!FullBar() && model.Monster == null, "removal hides full bar");
+
+            var captured = Monster(95);
+            MonsterLifetime.For(captured).End();
+            Spawn(captured);
+            Check(!FullBar() && model.Monster == null, "terminal signal predating first binding suppresses selection");
+            Remove(captured);
+
+            using var parts = new SmartEvent<IMonsterPart>();
+            var live = Monster(85);
+            Source(live).PartFound = parts;
+            Spawn(live);
+            var child = (MonsterContextHandler)model.Monsters.Single();
+            Check(parts.References.Count == 1, "part listener installed");
+            // Keep the dispatcher unpumped. A synchronous Send from inside
+            // SmartEvent would hold the monitor and block detach indefinitely.
+            var part = DispatchProxy.Create<IMonsterPart, WidgetSource>();
+            var publish = Task.Run(() => parts.Invoke(live, part));
+            if (!publish.Wait(Watchdog))
+            {
+                Pump(50);
+                throw new TimeoutException("Part publication waited for the UI dispatcher");
+            }
+            parent.UnhookEvents();
+            Pump(30);
+            Check(parts.References.Count == 0 && child.Parts.Count == 0 && child.Ailments.Count == 0,
+                "detach releases SmartEvent and ignores queued parts and ailments");
+
+            void ReplaceDuringRead(IMonster old, IMonster next)
+            {
+                Source(old).HealthRead = () =>
+                {
+                    Source(old).HealthRead = null;
+                    Task.Run(() =>
+                    {
+                        Spawn(next);
+                        Remove(old);
+                    }).WaitAsync(Watchdog).GetAwaiter().GetResult();
+                };
+            }
+
+            var next = Monster(70);
+            ReplaceDuringRead(live, next);
+            parent = new MonsterWidgetContextHandler(context, service, model, config);
+            Check(FullBar() && ((MonsterContextHandler)model.Monsters.Single()).Context == next &&
+                parts.References.Count == 0, "spawn and removal during initial attachment reconcile by instance");
+            parent.UnhookEvents();
+            var last = Monster(65);
+            ReplaceDuringRead(next, last);
+            parent.HookEvents();
+            Check(FullBar() && ((MonsterContextHandler)model.Monsters.Single()).Context == last &&
+                Source(last).Events["OnTargetChange"].GetInvocationList().Length == 1,
+                "concurrent reattachment leaves one binding per live monster");
+
+            parent.UnhookEvents();
+            var broken = Monster(50);
+            roster.Add(broken);
+            Source(broken).HealthRead = () => throw new InvalidOperationException("fixture read failure");
+            try
+            {
+                parent.HookEvents();
+                throw new InvalidOperationException("Expected attachment failure");
+            }
+            catch (InvalidOperationException ex) when (ex.Message == "fixture read failure") { }
+            Pump(30);
+            Check(model.Monster == null && model.Monsters.Count == 0 &&
+                new[] { game, (object)service, last, broken }.All(item => Source(item).Events.Values.All(d => d == null)),
+                "failed attachment releases parent, completed children and partially built child");
+            roster.Remove(broken);
+            parent.HookEvents();
+            Check(FullBar(), "clean retry after attachment failure");
         }
         finally
         {

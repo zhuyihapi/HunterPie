@@ -250,7 +250,8 @@ public sealed class MHWGame : CommonGame
             localizationRepository: _localizationRepository
         );
         _monsters.Add(address, monster);
-        Monsters.Add(monster);
+        lock (Monsters)
+            Monsters.Add(monster);
 
         this.Dispatch(_onMonsterSpawn, monster);
     }
@@ -261,7 +262,8 @@ public sealed class MHWGame : CommonGame
             return;
 
         _ = _monsters.Remove(address);
-        _ = Monsters.Remove(monster);
+        lock (Monsters)
+            _ = Monsters.Remove(monster);
 
         this.Dispatch(_onMonsterDespawn, monster);
 

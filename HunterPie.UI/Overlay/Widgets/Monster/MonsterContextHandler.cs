@@ -1,4 +1,5 @@
 ﻿using HunterPie.Core.Client.Configuration.Overlay;
+using HunterPie.Integrations.Datasources.Common.Entity.Enemy;
 using HunterPie.Core.Game.Entity.Enemy;
 using HunterPie.Core.Game.Entity.Game;
 using HunterPie.Core.Game.Enums;
@@ -22,7 +23,7 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
     private readonly IGame _game;
     private readonly ITargetDetectionService _targetDetectionService;
     public readonly IMonster Context;
-    private volatile bool _terminal;
+    private readonly MonsterLifetime _lifetime;
     private volatile bool _disposed;
     internal event Action SelectionChanged;
     internal Target LastTarget { get; set; }
@@ -41,10 +42,18 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
         _game = game;
         _targetDetectionService = targetDetectionService;
         Context = context;
-        HookEvents();
-
-        AddEnrage();
-        UpdateData();
+        _lifetime = MonsterLifetime.For(context);
+        try
+        {
+            HookEvents();
+            AddEnrage();
+            UpdateData();
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     public void HookEvents()
@@ -103,7 +112,7 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
 
     private void OnSpawn(object sender, EventArgs e)
     {
-        if (_disposed || _terminal)
+        if (_disposed || _lifetime.IsTerminal)
             return;
         IsQurio = Context is MHRMonster { MonsterType: MonsterType.Qurio };
         Name = Context.Name;
@@ -128,13 +137,13 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
 
     private void OnDespawn(object sender, EventArgs e)
     {
-        _terminal = true;
+        _lifetime.End();
         UpdateEligibility();
     }
 
     private void UpdateEligibility()
     {
-        bool alive = !_terminal && Context.Health > 0;
+        bool alive = !_lifetime.IsTerminal && Context.Health > 0;
         if (_disposed || IsAlive == alive)
             return;
         IsAlive = alive;
@@ -193,7 +202,7 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
 
     private void OnNewPartFound(object sender, IMonsterPart e)
     {
-        UIThread.Invoke(() =>
+        UIThread.BeginInvoke(() =>
         {
             if (_disposed)
                 return;
@@ -222,7 +231,7 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
 
     private void OnHealthUpdate(object sender, EventArgs e)
     {
-        if (_disposed || _terminal)
+        if (_disposed || _lifetime.IsTerminal)
             return;
         MaxHealth = Context.MaxHealth;
         Health = Context.Health;
@@ -256,7 +265,7 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
         TargetType = Context.Target;
         Crown = Context.Crown;
         IsEnraged = Context.IsEnraged;
-        IsAlive = !_terminal && Context.Health > 0;
+        IsAlive = !_lifetime.IsTerminal && Context.Health > 0;
         TraceBinding();
         CaptureThreshold = Context.CaptureThreshold;
         CanBeCaptured = Context.CaptureThreshold > 0;

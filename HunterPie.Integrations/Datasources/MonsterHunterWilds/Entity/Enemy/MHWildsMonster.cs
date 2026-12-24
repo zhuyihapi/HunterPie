@@ -300,6 +300,7 @@ public sealed class MHWildsMonster : CommonMonster
             case 0:
                 _logger.Debug($"Killed monster ID {Id}");
                 _isDeadOrCaptured = true;
+                MonsterLifetime.For(this).End();
                 WildsTrace.Current?.Terminal(TraceEntity, false, _isInitialized);
                 this.Dispatch(_onDeath);
                 break;
@@ -307,6 +308,7 @@ public sealed class MHWildsMonster : CommonMonster
             case 10:
                 _logger.Debug($"Captured monster ID {Id}");
                 _isDeadOrCaptured = true;
+                MonsterLifetime.For(this).End();
                 WildsTrace.Current?.Terminal(TraceEntity, true, _isInitialized);
                 this.Dispatch(_onCapture);
                 break;

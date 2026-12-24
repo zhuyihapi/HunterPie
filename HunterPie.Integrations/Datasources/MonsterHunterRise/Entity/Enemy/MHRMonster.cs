@@ -58,7 +58,10 @@ public sealed class MHRMonster : CommonMonster
                 this.Dispatch(_onHealthChange);
 
                 if (Health <= 0)
+                {
+                    MonsterLifetime.For(this).End();
                     this.Dispatch(_onDeath);
+                }
             }
         }
     }
@@ -242,7 +245,10 @@ public sealed class MHRMonster : CommonMonster
         Health = dto.Health;
 
         if (aliveStatus == MonsterAliveStatus.Dead && Health > 0)
+        {
+            MonsterLifetime.For(this).End();
             this.Dispatch(_onCapture, EventArgs.Empty);
+        }
     }
 
     [ScannableMethod]

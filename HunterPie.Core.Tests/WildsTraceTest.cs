@@ -1,4 +1,5 @@
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Definitions.Monster;
+using HunterPie.Integrations.Datasources.Common.Entity.Enemy;
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Game;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
@@ -104,6 +105,7 @@ public class WildsTraceTest
         {
             monster.BindTrace(new WildsStage(9), 12345, false);
             monster.ApplyAction(action);
+            Assert.AreEqual(action is 0 or 10, MonsterLifetime.For(monster).IsTerminal);
             await monster.FinishInitialization();
             await monster.FinishInitialization();
             Assert.AreEqual(action == 1 ? 1 : 0, spawns);

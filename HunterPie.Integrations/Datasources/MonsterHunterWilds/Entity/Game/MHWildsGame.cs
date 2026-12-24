@@ -50,7 +50,7 @@ public sealed class MHWildsGame : CommonGame
     private volatile WildsStage _stage = new(-1);
     internal WildsStage TraceStage => _stage;
     private readonly Dictionary<nint, MHWildsMonster> _monsters = new(3);
-    public override IReadOnlyCollection<IMonster> Monsters => _monsters.Values;
+    public override IReadOnlyCollection<IMonster> Monsters { get; }
 
     public override IChat? Chat => null;
 
@@ -125,6 +125,7 @@ public sealed class MHWildsGame : CommonGame
         ILocalizationRepository localizationRepository,
         MHWildsMonsterTargetKeyManager monsterTargetKeyManager) : base(process, scanService)
     {
+        Monsters = _monsters.Values;
         _localizationRepository = localizationRepository;
         _monsterTargetKeyManager = monsterTargetKeyManager;
         _cryptoService = new MHWildsCryptoService(process.Memory);
@@ -430,7 +431,8 @@ public sealed class MHWildsGame : CommonGame
             targetKeyManager: _monsterTargetKeyManager
         );
 
-        _monsters[address] = monster;
+        lock (Monsters)
+            _monsters[address] = monster;
         monster.BindTrace(_batch.Stage!, address, retained: false);
 
         this.Dispatch(
@@ -444,7 +446,8 @@ public sealed class MHWildsGame : CommonGame
         if (_monsters[address] is not { } monster)
             return;
 
-        _monsters.Remove(address);
+        lock (Monsters)
+            _monsters.Remove(address);
         WildsTrace.Current?.Observe(monster.TraceEntity, WildsStep.Publication, WildsReason.Removed);
 
         this.Dispatch(

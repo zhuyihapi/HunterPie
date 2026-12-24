@@ -58,6 +58,20 @@ public class MonsterWidgetContextHandler : IContextHandler
 
         // A dispatcher-side reattach can overtake a worker's queued cleanup.
         ClearBindings();
+        try
+        {
+            Bind(attachment);
+        }
+        catch
+        {
+            Interlocked.CompareExchange(ref _attachment, null, attachment);
+            ClearBindings();
+            throw;
+        }
+    }
+
+    private void Bind(object attachment)
+    {
         // Each attachment owns its callbacks. A queued event from an earlier
         // attachment cannot mutate the new collection, even on slot reuse.
         void Dispatch(Action action)
@@ -130,7 +144,14 @@ public class MonsterWidgetContextHandler : IContextHandler
         _context.Game.OnMonsterSpawn += Spawn;
         _context.Game.OnMonsterDespawn += Despawn;
         _targetDetectionService.OnTargetChanged += Inferred;
-        foreach (var monster in _context.Game.Monsters)
+        // Subscribe before snapshotting. The game mutates this collection
+        // under the same lock and raises events only after releasing it.
+        // Child construction must run outside the lock.
+        var roster = _context.Game.Monsters;
+        IMonster[] snapshot;
+        lock (roster)
+            snapshot = roster.ToArray();
+        foreach (var monster in snapshot)
             Add(monster);
         CalculateVisibleMonsters();
     }
