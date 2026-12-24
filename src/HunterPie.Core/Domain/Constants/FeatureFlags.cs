@@ -6,6 +6,4 @@ public static class FeatureFlags
     public const string FEATURE_METRICS_WIDGET = "feature_enable_metrics_widget";
 
     public const string FEATURE_ADVANCED_DEV = "feature_enable_advanced_dev";
-
-    public const string FEATURE_RISE_DAMAGE_METER = "feature_enable_rise_dps";
 }

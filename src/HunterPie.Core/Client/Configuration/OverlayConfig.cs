@@ -35,7 +35,9 @@ public class OverlayConfig : ISettings
 
     [Obsolete]
     public Keybinding ToggleDesignMode { get; set; } = "ScrollLock";
+    public bool ShouldSerializeToggleDesignMode() => false;
 
     [Obsolete]
     public Observable<bool> HideWhenUnfocus { get; set; } = false;
+    public bool ShouldSerializeHideWhenUnfocus() => false;
 }
