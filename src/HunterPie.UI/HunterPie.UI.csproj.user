@@ -2,9 +2,6 @@
 <Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup />
   <ItemGroup>
-    <Compile Update="Controls\Buttons\BannerCard.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
     <Compile Update="Controls\Buttons\Button.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
@@ -17,16 +14,10 @@
     <Compile Update="Controls\Buttons\Keybinding.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Update="Controls\Buttons\Skeleton\BannerCardSkeleton.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
     <Compile Update="Controls\Buttons\Switch.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
     <Compile Update="Controls\Buttons\TabItem.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
-    <Compile Update="Controls\Display\Carousel.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
     <Compile Update="Controls\Display\Conditional.xaml.cs">
@@ -313,9 +304,6 @@
     </Compile>
   </ItemGroup>
   <ItemGroup>
-    <Page Update="Controls\Buttons\BannerCard.xaml">
-      <SubType>Designer</SubType>
-    </Page>
     <Page Update="Controls\Buttons\Button.xaml">
       <SubType>Designer</SubType>
     </Page>
@@ -328,16 +316,10 @@
     <Page Update="Controls\Buttons\Keybinding.xaml">
       <SubType>Designer</SubType>
     </Page>
-    <Page Update="Controls\Buttons\Skeleton\BannerCardSkeleton.xaml">
-      <SubType>Designer</SubType>
-    </Page>
     <Page Update="Controls\Buttons\Switch.xaml">
       <SubType>Designer</SubType>
     </Page>
     <Page Update="Controls\Buttons\TabItem.xaml">
-      <SubType>Designer</SubType>
-    </Page>
-    <Page Update="Controls\Display\Carousel.xaml">
       <SubType>Designer</SubType>
     </Page>
     <Page Update="Controls\Display\Conditional.xaml">
