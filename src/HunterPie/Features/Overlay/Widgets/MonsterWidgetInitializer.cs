@@ -71,10 +71,11 @@ internal class MonsterWidgetInitializer(IOverlay overlay) : IWidgetInitializer
     public void Unload()
     {
         HunterPie.UI.Diagnostics.PerformanceLog.Current.SetMonsterWidget(null);
-        _overlay.Unregister(_view);
-        _handler?.UnhookEvents();
-        _handler = null;
-        _targetDetectionService?.Dispose();
+        var detection = _targetDetectionService;
         _targetDetectionService = null;
+        WidgetInitializers.Release(_overlay, _handler, _view);
+        _handler = null;
+        _view = null;
+        detection?.Dispose();
     }
 }

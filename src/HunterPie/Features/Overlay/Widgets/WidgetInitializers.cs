@@ -1,37 +1,45 @@
 ﻿using HunterPie.Core.Game;
 using HunterPie.Core.Observability.Logging;
+using HunterPie.Core.Utils;
 using HunterPie.UI.Architecture.Overlay;
-using System;
+using HunterPie.UI.Overlay;
+using HunterPie.UI.Overlay.Service;
+using HunterPie.UI.Overlay.Views;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace HunterPie.Features.Overlay.Widgets;
 
 internal class WidgetInitializers(IWidgetInitializer[] initializers)
 {
-    private readonly ILogger _logger = LoggerFactory.Create();
-    private readonly IWidgetInitializer[] _initializers = initializers;
+    private static readonly ILogger Logger = LoggerFactory.Create();
+    private readonly Stack<IWidgetInitializer> _loaded = new();
 
-    public async Task InitializeAsync(Context context)
+    public async Task InitializeAsync(Context context, Task exit)
     {
-        IEnumerable<Task> tasks = _initializers
-            .Where(it => it.SupportedGames.HasFlag(context.Process.Type))
-            .Select(it => it.LoadAsync(context));
+        foreach (IWidgetInitializer initializer in initializers)
+        {
+            if (exit.IsCompleted)
+                return;
+            if (!initializer.SupportedGames.HasFlag(context.Process.Type))
+                continue;
 
-        try
-        {
-            await Task.WhenAll(tasks);
-        }
-        catch (Exception err)
-        {
-            _logger.Error(err.ToString());
+            // Load can fail after creating a handler or showing a window.
+            _loaded.Push(initializer);
+            await initializer.LoadAsync(context);
         }
     }
 
     public void Unload()
     {
-        foreach (IWidgetInitializer initializer in _initializers)
-            initializer.Unload();
+        while (_loaded.TryPop(out IWidgetInitializer? initializer))
+            Logger.CatchAndLog(initializer.Unload);
+    }
+
+    internal static void Release(IOverlay overlay, IContextHandler? handler, WidgetView? view)
+    {
+        if (handler != null)
+            Logger.CatchAndLog(handler.UnhookEvents);
+        Logger.CatchAndLog(() => overlay.Unregister(view));
     }
 }

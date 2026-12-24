@@ -1,13 +1,16 @@
 ﻿using HunterPie.Core.Architecture;
 using HunterPie.Core.Client.Configuration.Versions;
 using HunterPie.Core.Game;
+using HunterPie.Core.Game.Entity.Game;
 using HunterPie.Core.Input;
 using HunterPie.Core.Observability.Logging;
+using HunterPie.Core.Utils;
 using HunterPie.UI.Overlay.Service;
 using HunterPie.UI.Overlay.ViewModels;
 using HunterPie.UI.Overlay.Views;
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.Windows.Threading;
 using ClientConfig = HunterPie.Core.Client.ClientConfig;
 
@@ -20,6 +23,8 @@ internal class OverlayManager(
 {
     private readonly ILogger _logger = LoggerFactory.Create();
     private readonly LinkedList<WidgetView> _widgets = new();
+    // The application metrics widget is registered before any game is attached.
+    private readonly HashSet<WidgetView> _sessionWidgets = new();
 
     private readonly Dispatcher _dispatcher = dispatcher;
     private readonly IHotkeyService _hotkeyService = hotkeyService;
@@ -40,19 +45,65 @@ internal class OverlayManager(
     public bool IsGameHudVisible { get; internal set => SetValue(ref field, value); }
     public bool IsGameFocused { get; internal set => SetValue(ref field, value); }
 
-    public void Setup(IContext context)
-    {
-        _hotkeyService.Register(_config.Overlay.ToggleDesignMode, () => IsDesignModeEnabled = !IsDesignModeEnabled);
-        _hotkeyService.Register(_config.Overlay.ToggleVisibility, () => _config.Overlay.IsEnabled.Value = !_config.Overlay.IsEnabled);
+    private readonly Stack<Action> _detach = new();
+    private IContext? _context;
 
-        context.Process.Focus += (_, __) => IsGameFocused = true;
-        context.Process.Blur += (_, __) => IsGameFocused = false;
-        context.Game.OnHudStateChange += (_, e) => IsGameHudVisible = e.IsHudOpen;
+    public void Setup(IContext context, Task? exit = null)
+    {
+        if (_context == context)
+            return;
+        Dispose();
+        _context = context;
+
+        bool Active() => _context == context && exit?.IsCompleted != true;
+        void Update(Action update)
+        {
+            if (_dispatcher.CheckAccess())
+            {
+                if (Active())
+                    update();
+            }
+            else
+                _dispatcher.BeginInvoke(() => { if (Active()) update(); });
+        }
+
+        void Focus(object? sender, EventArgs e) => Update(() => IsGameFocused = true);
+        void Blur(object? sender, EventArgs e) => Update(() => IsGameFocused = false);
+        void Hud(object? sender, IGame game) => Update(() => IsGameHudVisible = game.IsHudOpen);
+
+        void RegisterKey(string key, Action callback)
+        {
+            int id = _hotkeyService.Register(key, () => Update(callback));
+            if (id > 0)
+                _detach.Push(() => _hotkeyService.Unregister(id));
+        }
+
+        RegisterKey(_config.Overlay.ToggleDesignMode, () => IsDesignModeEnabled = !IsDesignModeEnabled);
+        RegisterKey(_config.Overlay.ToggleVisibility, () => _config.Overlay.IsEnabled.Value = !_config.Overlay.IsEnabled);
+        context.Process.Focus += Focus;
+        _detach.Push(() => context.Process.Focus -= Focus);
+        context.Process.Blur += Blur;
+        _detach.Push(() => context.Process.Blur -= Blur);
+        context.Game.OnHudStateChange += Hud;
+        _detach.Push(() => context.Game.OnHudStateChange -= Hud);
+        IsGameHudVisible = context.Game.IsHudOpen;
+    }
+
+    internal void Detach()
+    {
+        _context = null;
+        while (_detach.TryPop(out Action? release))
+            _logger.CatchAndLog(release);
     }
 
     public void Dispose()
     {
-        _widgets.Clear();
+        Detach();
+        foreach (WidgetView widget in new List<WidgetView>(_sessionWidgets))
+            Unregister(widget);
+        IsDesignModeEnabled = false;
+        IsGameFocused = false;
+        IsGameHudVisible = false;
     }
 
     public WidgetView Register(WidgetViewModel viewModel)
@@ -68,6 +119,8 @@ internal class OverlayManager(
         }, DispatcherPriority.Send);
 
         _widgets.AddLast(widget);
+        if (_context != null)
+            _sessionWidgets.Add(widget);
 
         _logger.Debug($"Registered overlay widget {viewModel.Title} ({viewModel.GetType().Name})");
 
@@ -78,12 +131,11 @@ internal class OverlayManager(
 
     public void Unregister(WidgetView? widget)
     {
-        if (widget is null)
+        if (widget is null || !_widgets.Remove(widget))
             return;
 
-        widget.Close();
-
-        _widgets.Remove(widget);
+        _sessionWidgets.Remove(widget);
+        _logger.CatchAndLog(widget.Close);
 
         _logger.Debug($"Removed overlay widget {(widget.DataContext as WidgetContext)?.ViewModel.Title}");
     }

@@ -8,6 +8,7 @@ namespace HunterPie.UI.Overlay.Widgets.Activities.Rise.Controllers;
 
 internal class MeowcenariesController : IContextHandler
 {
+    private bool _detached;
     private readonly Dispatcher _mainDispatcher;
     private readonly MHRPlayer _player;
     private readonly MeowcenariesViewModel _viewModel;
@@ -25,6 +26,7 @@ internal class MeowcenariesController : IContextHandler
 
     public void HookEvents()
     {
+        _detached = false;
         _player.Meowmasters.OnDeployStateChange += OnDeployStateChange;
         _player.Meowmasters.OnStepChange += OnStepChange;
         _player.Meowmasters.OnBuddyCountChange += OnBuddyCountChange;
@@ -33,6 +35,7 @@ internal class MeowcenariesController : IContextHandler
 
     public void UnhookEvents()
     {
+        _detached = true;
         _player.Meowmasters.OnDeployStateChange -= OnDeployStateChange;
         _player.Meowmasters.OnStepChange -= OnStepChange;
         _player.Meowmasters.OnBuddyCountChange -= OnBuddyCountChange;
@@ -56,6 +59,8 @@ internal class MeowcenariesController : IContextHandler
     {
         _mainDispatcher.BeginInvoke(() =>
         {
+            if (_detached)
+                return;
             _viewModel.SetOutcome(
                 current: e.ExpectedOutcome,
                 max: e.MaxOutcome
@@ -70,6 +75,8 @@ internal class MeowcenariesController : IContextHandler
         _viewModel.BuddyCount = e.BuddyCount;
         _mainDispatcher.BeginInvoke(() =>
         {
+            if (_detached)
+                return;
             _viewModel.SetOutcome(
                 current: e.ExpectedOutcome,
                 max: e.MaxOutcome

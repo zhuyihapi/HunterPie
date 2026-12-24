@@ -11,6 +11,7 @@ namespace HunterPie.UI.Overlay.Widgets.Activities.Wilds.Controllers;
 
 internal class MaterialRetrievalController : IContextHandler
 {
+    private bool _detached;
     private readonly MHWildsContext _context;
     private readonly MaterialRetrievalViewModel _viewModel;
     private readonly Dispatcher _dispatcher;
@@ -35,12 +36,14 @@ internal class MaterialRetrievalController : IContextHandler
 
     public void HookEvents()
     {
+        _detached = false;
         Player.MaterialRetrieval.AddSource += OnMaterialRetrievalSourceCreated;
         Player.MaterialRetrieval.RemoveSource += OnMaterialRetrievalSourceDestroyed;
     }
 
     public void UnhookEvents()
     {
+        _detached = true;
         Player.MaterialRetrieval.AddSource -= OnMaterialRetrievalSourceCreated;
         Player.MaterialRetrieval.RemoveSource -= OnMaterialRetrievalSourceDestroyed;
 
@@ -68,7 +71,7 @@ internal class MaterialRetrievalController : IContextHandler
 
     private void AddCollector(MHWildsMaterialRetrievalCollector collector)
     {
-        if (_collectorViewModels.ContainsKey(collector))
+        if (_detached || _collectorViewModels.ContainsKey(collector))
             return;
 
         var viewModel = new MaterialRetrievalCollectorViewModel
@@ -85,11 +88,10 @@ internal class MaterialRetrievalController : IContextHandler
 
     private void RemoveCollector(MHWildsMaterialRetrievalCollector collector)
     {
-        collector.CountChanged -= OnCollectorCountChanged;
-
         if (!_collectorViewModels.TryGetValue(collector, out MaterialRetrievalCollectorViewModel viewModel))
             return;
 
+        collector.CountChanged -= OnCollectorCountChanged;
         _collectorViewModels.Remove(collector);
         _viewModel.Collectors.Remove(viewModel);
     }

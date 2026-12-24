@@ -59,10 +59,7 @@ internal class AbnormalitiesWidgetInitializer(IOverlay overlay) : IWidgetInitial
     public void Unload()
     {
         foreach ((IContextHandler handler, WidgetView view) in _handlers)
-        {
-            handler.UnhookEvents();
-            _overlay.Unregister(view);
-        }
+            WidgetInitializers.Release(_overlay, handler, view);
 
         _handlers.Clear();
     }
