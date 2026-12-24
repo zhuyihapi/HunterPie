@@ -1,5 +1,4 @@
 ﻿using HunterPie.Core.Client;
-using HunterPie.Core.Crypto;
 using HunterPie.DI.Module;
 using HunterPie.Internal.Logger;
 using System.Windows;
@@ -15,7 +14,6 @@ internal class HunterPieModule : IDependencyModule
             .WithSingle(_ => Application.Current.Dispatcher)
             .WithSingle(_ => Application.Current)
             .WithSingle<MainApplication>()
-            .WithSingle<CryptoService>()
             .WithSingle<FileStreamLogWriter>()
             .WithSingle(static _ => ClientConfig.Config);
     }

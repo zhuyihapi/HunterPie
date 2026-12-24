@@ -23,6 +23,21 @@ using System.Windows.Threading;
 
 internal static partial class Program
 {
+    private static void CheckLocalToast()
+    {
+        new HunterPie.Internal.Initializers.AppNotificationsInitializer().Init().GetAwaiter().GetResult();
+        var items = HunterPie.Features.Notification.InAppNotificationService.Notifications;
+        var options = new HunterPie.Core.Notification.Model.NotificationOptions(
+            HunterPie.Core.Notification.Model.NotificationType.Info, "Local", "Ready", TimeSpan.FromSeconds(1));
+        var pending = HunterPie.Core.Notification.NotificationService.Show(options);
+        Until(() => pending.IsCompleted, "local notification dispatched");
+        var id = pending.GetAwaiter().GetResult();
+        Check(items.Count == 1 && items[0].Title == options.Title && items[0].IsVisible, "local toast shown");
+        HunterPie.Core.Notification.NotificationService.Update(id, options with { Title = "Finished" });
+        Check(items.Count == 1 && items[0].Title == "Finished", "local toast updated in place");
+        Until(() => items.Count == 0, "local toast expires");
+    }
+
     private static void CheckOverlay()
     {
         var bar = new AbnormalityBarViewModel(new());
@@ -110,6 +125,7 @@ internal static partial class Program
             CheckMonsterSelection();
             return;
         }
+        CheckLocalToast();
         CheckOverlay();
         CheckHudTiming();
         CheckMonsterSelection();

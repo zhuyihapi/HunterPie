@@ -20,9 +20,6 @@ internal class InitializerManager
     [
         typeof(FileStreamLoggerInitializer),
         
-        // Core
-        typeof(LocalConfigInitializer),
-        
         // Feature Flags
         typeof(FeatureFlagsInitializer),
 

@@ -2,7 +2,6 @@
 using HunterPie.DI.Module;
 using HunterPie.Platforms.Windows.Logging;
 using HunterPie.Platforms.Windows.Process;
-using HunterPie.Platforms.Windows.Registry;
 
 namespace HunterPie.Platforms.Windows;
 
@@ -12,7 +11,6 @@ internal class WindowsPlatformModule : IDependencyModule
     {
         registry
             .WithSingle<WindowsProcessWatcher>()
-            .WithSingle<WindowsRegistryAsync>()
             .WithSingle<WindowsNativeLogWriter>();
     }
 }
