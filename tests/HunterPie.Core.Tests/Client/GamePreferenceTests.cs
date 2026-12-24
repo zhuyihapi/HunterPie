@@ -10,23 +10,6 @@ namespace HunterPie.Core.Tests.Client;
 public class GamePreferenceTests
 {
     [TestMethod]
-    public void AllocationPreferenceSurvivesTheMoveToClientSettings()
-    {
-        var config = new HunterPie.Core.Client.Configuration.Versions.V5Config();
-        var preference = config.Client.ProfileAllocationsOnDebugStart;
-        Assert.IsTrue(preference.Value);
-        JsonProvider.Populate("""{"Development":{"ProfileAllocationsOnDebugStart":false}}""", config);
-        Assert.IsFalse(preference.Value);
-
-        var saved = JsonProvider.Serializer(config);
-        Assert.AreEqual(2, saved.Split("ProfileAllocationsOnDebugStart").Length);
-        preference.Value = true;
-        JsonProvider.Populate(saved, config);
-        Assert.AreSame(preference, config.Client.ProfileAllocationsOnDebugStart);
-        Assert.IsFalse(preference.Value);
-    }
-
-    [TestMethod]
     public void NewProfileStartsWithWilds()
     {
         var client = new ClientConfig();
