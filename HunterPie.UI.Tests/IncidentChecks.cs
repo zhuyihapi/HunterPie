@@ -85,6 +85,7 @@ internal static partial class Program
         Check(!log.CanMark && !Directory.Exists(exports), "incidents unavailable outside Debug");
         string idle = log.Status;
         string source = StartRecording(log);
+        WildsTrace.Current.Candidate(new(5), 1, WildsReason.MagicUnavailable);
         log.MarkIncident();
         log.MarkIncident();
         Check(!log.CanMark, "overlapping markers do not queue");
@@ -97,6 +98,7 @@ internal static partial class Program
         Check(partial.GetProperty("HistoryUnavailable").GetBoolean() &&
             partial.GetProperty("FollowUpTruncated").GetBoolean() &&
             partial.GetProperty("AvailableEnd").GetDateTime() == DateTime.UnixEpoch &&
+            File.ReadAllLines(Path.Combine(first, "events.csv")).Last().EndsWith(",Candidate,MagicUnavailable,1") &&
             !clock.Running && !log.CanMark, "both partial boundaries and no delayed recording");
 
         string active = StartRecording(log);
@@ -106,7 +108,10 @@ internal static partial class Program
             log.FlushAsync().WaitAsync(Watchdog).GetAwaiter().GetResult();
         }
         Sample("Before");
+        var stage = new WildsStage(7);
+        WildsTrace.Current.Candidate(stage, 1, WildsReason.MagicUnavailable);
         clock.Advance(TimeSpan.FromSeconds(1));
+        WildsTrace.Current.Candidate(stage, 1, WildsReason.MagicUnavailable);
         Sample("LeftEdge");
         clock.Advance(TimeSpan.FromMinutes(10));
         log.Profile(true);
@@ -119,9 +124,11 @@ internal static partial class Program
         Check(!File.Exists(source) && File.Exists(active) && File.Exists(Path.Combine(first, "manifest.json")),
             "cleanup during capture preserves active source and independent exports");
         clock.Advance(TimeSpan.FromSeconds(30));
+        WildsTrace.Current.Candidate(stage, 1, WildsReason.WrongCategory, 42);
         WildsTrace.Current.Enter(new(7));
         Sample("RightEdge");
         clock.Advance(TimeSpan.FromTicks(1));
+        WildsTrace.Current.Candidate(stage, 2, WildsReason.WrongCategory, 43);
         Sample("After");
         clock.Tick();
         Until(() => log.CanMark, "incident export releases marker while recording continues");
@@ -138,7 +145,9 @@ internal static partial class Program
         string[] Rows(string stream) => File.ReadAllLines(Path.Combine(second, stream + ".csv"));
         Check(Rows("scans").Skip(1).Select(r => r.Split(',')[2]).SequenceEqual(new[] { "LeftEdge", "Middle", "RightEdge" })
             && Rows("summary").Count(r => r.StartsWith("utc,")) == 1 &&
-            Rows("events").Last().Contains("Entered") && Rows("allocations-001").Any(r => r.Contains("MarkerType")),
+            Rows("events")[0] == EventCsv.Legacy &&
+            Rows("events").Skip(1).Select(r => r.Split(',')[7]).SequenceEqual(new[] { "MagicUnavailable", "WrongCategory", "Entered" }) &&
+            Rows("events")[1].EndsWith(",2") && Rows("allocations-001").Any(r => r.Contains("MarkerType")),
             "inclusive edges across rotation, one header, ordered scans, Wilds and profiling rows");
         Check(!full.GetProperty("HistoryUnavailable").GetBoolean() && !full.GetProperty("FollowUpTruncated").GetBoolean()
             && full.GetProperty("Losses").GetProperty("type_loss").GetInt64() >= 1

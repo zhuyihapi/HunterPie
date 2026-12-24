@@ -7,6 +7,7 @@ using HunterPie.UI.Overlay.ViewModels;
 using HunterPie.UI.Overlay.Widgets.Monster.ViewModels;
 using System;
 using System.IO;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Linq;
@@ -130,9 +131,121 @@ internal static partial class Program
         Check(trace.Take().Single().Reason == WildsReason.Disabled, "stop drains pending repeats");
     }
 
+    private static void ReplayCandidateLoad(string folder)
+    {
+        using var process = Process.GetCurrentProcess();
+        foreach (bool debug in new[] { false, true, true, false })
+        {
+            var log = new PerformanceLog(folder: folder);
+            string path = debug ? StartRecording(log) : null;
+            var stage = new WildsStage(101);
+            var scans = new List<double>();
+            var delays = new List<double>();
+            var cpu = process.TotalProcessorTime;
+            process.Refresh();
+            long memory = process.PrivateMemorySize64;
+            var watch = Stopwatch.StartNew();
+            for (int i = 0; i < 100; i++)
+            {
+                long start = Stopwatch.GetTimestamp();
+                for (int slot = 1; slot <= 525; slot++)
+                    WildsTrace.Current?.Candidate(stage, slot, slot % 9 == 0 ? WildsReason.WrongCategory :
+                        WildsReason.MagicUnavailable, slot % 9 == 0 ? 1234 : null);
+                var elapsed = Stopwatch.GetElapsedTime(start);
+                scans.Add(elapsed.TotalMilliseconds);
+                if (debug)
+                {
+                    log.RecordScan(elapsed);
+                    Measurements(new("Discovery", elapsed, null, false, false));
+                }
+                start = Stopwatch.GetTimestamp();
+                Pump(200);
+                delays.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds - 200);
+            }
+            if (debug)
+                StopTwice(log);
+            process.Refresh();
+            double percent = (process.TotalProcessorTime - cpu).TotalSeconds * 100 /
+                (Environment.ProcessorCount * watch.Elapsed.TotalSeconds);
+            scans.Sort();
+            delays.Sort();
+            Console.WriteLine($"PACED debug={debug} cpu={percent:F4} scan99={scans[98]:F4} pump99={delays[98]:F3} privateDelta={process.PrivateMemorySize64 - memory}");
+            if (debug)
+                foreach (string stream in new[] { "csv", "events.csv", "scans.csv", "hp-session" })
+                    Console.WriteLine($"PACED {stream} {new FileInfo(Path.ChangeExtension(path, stream)).Length}");
+            Pump(100);
+        }
+    }
+
+    private static void CheckCandidateFiles(string folder)
+    {
+        var clock = new RecordingClock();
+        var trace = new WildsTrace(clock);
+        void Replay(WildsReason reason, int rows, int total, int? id)
+        {
+            string baseline = Path.Combine(folder, reason + ".legacy.csv");
+            string compact = Path.Combine(folder, reason + ".compact.csv");
+            using (var before = File.CreateText(baseline))
+            using (var after = File.CreateText(compact))
+            {
+                before.WriteLine(EventCsv.Legacy);
+                after.WriteLine(EventCsv.Compact);
+                for (int start = 0; start < rows; start += 700)
+                {
+                    var stage = new WildsStage(101);
+                    trace.Enter(stage);
+                    int size = Math.Min(700, rows - start);
+                    for (int pass = 0; pass <= total / rows; pass++)
+                    {
+                        for (int slot = 1; slot <= size; slot++)
+                            if (pass < total / rows || start + slot <= total % rows)
+                                trace.Candidate(stage, slot, reason, id);
+                        clock.Advance(TimeSpan.FromTicks(2000001));
+                    }
+                    var batch = trace.Take();
+                    Check(batch.Count == size + 1 && batch[0].Reason == WildsReason.Entered &&
+                        batch.Skip(1).All(r => r.Reason == reason), "dense discovery without losses");
+                    foreach (var row in batch.Skip(1))
+                    {
+                        before.WriteLine(PerformanceLog.FormatEvent(row));
+                        after.WriteLine(EventCsv.Format(row));
+                    }
+                }
+            }
+            long oldBytes = new FileInfo(baseline).Length;
+            long newBytes = new FileInfo(compact).Length;
+            var original = File.ReadLines(baseline).Skip(1);
+            Check(original.Sum(r => int.Parse(r.Split(',')[8])) == total &&
+                original.SequenceEqual(File.ReadLines(compact).Skip(1).Select(EventCsv.Expand)) &&
+                newBytes * 10 <= oldBytes * 4, $"{reason} replay bytes {oldBytes} -> {newBytes}");
+        }
+        Replay(WildsReason.MagicUnavailable, 21739, 4286123, null);
+        Replay(WildsReason.WrongCategory, 3649, 521351, 1234);
+        var reused = new WildsStage(101);
+        trace.Snapshot(reused, [1], WildsReason.Empty);
+        trace.Candidate(reused, 1, WildsReason.MagicUnavailable);
+        trace.Take();
+        trace.Candidate(reused, 1, WildsReason.MagicUnavailable);
+        clock.Advance(TimeSpan.FromTicks(1));
+        trace.Candidate(reused, 1, WildsReason.MagicUnavailable);
+        trace.Candidate(reused, 1, WildsReason.WrongCategory, 0);
+        trace.Snapshot(reused, [], WildsReason.Empty);
+        trace.Snapshot(reused, [1], WildsReason.Empty);
+        trace.Candidate(reused, 1, WildsReason.WrongCategory, 0);
+        trace.Candidate(reused, 1, WildsReason.Accepted, 0);
+        var changes = trace.Take(true).Where(r => r.Step == WildsStep.Candidate).ToArray();
+        Check(changes.Length == 4 && changes[0].Count == 2 && changes[0].Entity == changes[1].Entity &&
+            changes[1].Entity != changes[2].Entity && changes[2].Entity == changes[3].Entity &&
+            changes.Select(EventCsv.Format).Select(EventCsv.Expand).SequenceEqual(changes.Select(PerformanceLog.FormatEvent)),
+            "pending range, reason change, slot reuse and acceptance round trip in order");
+    }
+
     private static void CheckWildsRecording(string folder)
     {
+        if (Environment.GetEnvironmentVariable("HUNTERPIE_CANDIDATE_REPLAY") == "1")
+            ReplayCandidateLoad(folder);
         CheckStableCandidates();
+        CheckCandidateFiles(folder);
         Check(WildsTrace.Current == null, "Wilds trace dormant before Debug");
         var clock = new RecordingClock();
         var log = new PerformanceLog(clock, folder: folder,

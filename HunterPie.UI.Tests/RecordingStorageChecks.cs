@@ -56,7 +56,7 @@ internal static partial class Program
             string file = Path.Combine(Path.GetDirectoryName(path), RecordingStore.SegmentName(id, stream, sequence));
             string[] contents = File.ReadAllLines(file);
             header ??= contents[0];
-            if (sequence != ++number || contents[0] != header || !header.StartsWith("utc,") ||
+            if (sequence != ++number || contents[0] != header || (!header.StartsWith("utc,") && header != EventCsv.Compact) ||
                 new FileInfo(file).Length != long.Parse(fields[5]) ||
                 DateTimeOffset.ParseExact(fields[3], "O", CultureInfo.InvariantCulture).Offset != TimeSpan.Zero ||
                 DateTimeOffset.ParseExact(fields[4], "O", CultureInfo.InvariantCulture).Offset != TimeSpan.Zero)
