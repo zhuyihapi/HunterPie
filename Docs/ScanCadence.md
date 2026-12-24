@@ -1,0 +1,9 @@
+# Scan scheduling experiment
+
+Default polling keeps the configured delay after completion. Disconnect wakes the worker immediately and retires its registration set. Already dispatched adapter tasks can still finish. They receive no new calls from the retired loop. Cancellation does not forcibly interrupt a native read. With no membership changes the same scanner array is reused. Fully synchronous passes allocate no task array.
+
+Set `HUNTERPIE_SCAN_EXPERIMENT=1` before launch to interpret polling as a target start interval for this experiment only. The worker waits for each wave of up to eight scanner objects before starting the next. This limit does not apply to work an adapter independently schedules. The next deadline is the first whole period strictly after completion, relative to the last actual start. With 50 ms configured, 10 ms of work leaves 40 ms, and 175 ms leaves 25 ms. Delayed wakes reset the origin. No backlog or persistent setting migration. Unset the variable and restart to roll back. The HunterPie.Scan meter exposes scan.interval in milliseconds between actual starts.
+
+Primary live metric is the distribution of start intervals at the same configured value. Faster starts can increase CPU. Compare completed passes, UI latency and game frame tails on matched routes before changing defaults. A slower wave can hold back later scanners. Retain the default absent a repeatable improvement beyond spread.
+
+The deterministic rate check samples a one-pass health dip, active timer and temporary gear swap. Half-rate sampling misses all three. The separate cumulative damage path still reports 12. This is a counterexample to blanket rate reduction. No production health, equipment, timer or damage rates were lowered. ScanPassTests also cover mid-pass membership changes, wave cancellation, reconnect while an old callback is pending and missed deadlines.
