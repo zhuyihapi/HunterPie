@@ -13,6 +13,10 @@ internal static class Kernel32
     internal static extern bool ReadBuffer(
         nint process, nint address, nint buffer, nuint size, out nuint bytesRead);
 
+    [DllImport("kernel32.dll", EntryPoint = "ReadProcessMemory", SetLastError = true)]
+    internal static extern bool ReadSpan(
+        nint process, nint address, ref byte destination, nuint size, out nuint bytesRead);
+
     public const int PROCESS_ALL_ACCESS = 0x001F0FFF;
 
     [Flags]

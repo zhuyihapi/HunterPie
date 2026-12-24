@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Player;
 using HunterPie.Core.Game.Enums;
 
 namespace HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Game;
@@ -36,6 +37,7 @@ internal readonly record struct WildsRow(DateTime First, DateTime Last, int Stag
 // keeping a recording alive from an asynchronous discovery or UI callback.
 internal sealed class WildsTrace(TimeProvider clock)
 {
+    internal DamageHistoryStats Damage { get; } = new();
     internal const int Capacity = 2048;
     private const int Reserved = 256;
     private static WildsTrace? _current;

@@ -37,7 +37,7 @@ public class MHWildsParty : CommonParty, IUpdatable<UpdateParty>, IUpdatable<Upd
     public void Clear()
     {
         lock (_members)
-            foreach (int id in _members.Keys.ToArray())
+            foreach (nint id in _members.Keys.ToArray())
                 Remove(id);
     }
 
@@ -73,7 +73,7 @@ public class MHWildsParty : CommonParty, IUpdatable<UpdateParty>, IUpdatable<Upd
         if (!_members.Remove(id, out MHWildsPartyMember? member))
             return;
 
-        _logger.Debug($"Removed player from party id: {id:X08} {member.Name}");
+        _logger.Debug($"Removed party member at slot {member.Slot}");
 
         this.Dispatch(
             toDispatch: _onMemberLeave,
@@ -94,7 +94,7 @@ public class MHWildsParty : CommonParty, IUpdatable<UpdateParty>, IUpdatable<Upd
 
         member.Update(data);
 
-        _logger.Debug($"Added new player to party id: {data.Id:X08} {data.Name} {data.Weapon}");
+        _logger.Debug($"Added party member at slot {data.Index}");
 
         this.Dispatch(
             toDispatch: _onMemberJoin,

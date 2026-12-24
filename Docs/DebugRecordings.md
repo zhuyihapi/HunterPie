@@ -4,6 +4,10 @@ Debug is off by default. In Settings, select **Debug** to record and **Logs** to
 
 While recording, Settings shows elapsed time and the output folder. Select **Profile allocations** for a 10-minute capture. **Renew** resets the countdown to 10 minutes in the same window. **End profile** or expiry detaches the listener and keeps Debug running. Starting again creates a new numbered file. Changing quests preserves the recording and countdown. **Stop** ends both. Profiling never starts automatically, including after a restart.
 
+When Wilds uses damage history, Stop queues aggregate `Wilds history` lines for the local application log (Info level). Delivery is best effort. Only the latest waiting batch is retained while a batch is being written. Logging failures or application exit can drop summaries without affecting recording files. Local and remote slots count only player fallbacks. NPC slots count direct reads in candidate order. A separate count covers rejected NPCs skipped before reading history. No member names or addresses are recorded in these totals.
+
+Each line gives completed history calls, the sum and maximum of declared history lengths, attempted memory reads, unavailable or invalid inputs, and total elapsed milliseconds including worker scheduling. Reads cover the header, pointer list and up to 100 recent entries. They exclude the synchronized value, creation data and chain resolution. A new recording resets the counters. Slots can be reused and do not identify players.
+
 All files share the session filename stem. Times are UTC. Each summary or method timestamp marks the end of a reporting interval, normally about one second, with a final interval at Stop.
 
 | Local file | Measurements |

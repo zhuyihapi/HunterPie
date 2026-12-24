@@ -244,6 +244,7 @@ internal static partial class Program
         CheckProfileFailure();
         CheckBlockedAllocationWriters();
         CheckBlockedReporter();
+        CheckHistoryReporter();
         CheckRestartDuringWrite();
         CheckWriteFailure(failOnOpen: true);
         CheckWriteFailure(failOnOpen: false);

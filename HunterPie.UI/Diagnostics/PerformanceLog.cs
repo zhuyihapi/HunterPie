@@ -31,6 +31,10 @@ public sealed class PerformanceLog : Bindable
     private readonly TimeProvider _clock;
     private readonly Func<string, TextWriter> _open;
     private readonly Action<string> _report;
+    private readonly Action<string> _historySink;
+    private readonly object _historyGate = new();
+    private bool _sendingHistory;
+    private string[]? _pendingHistory;
     private readonly object _reportGate = new();
     private Task? _reporting;
     private string? _pendingReport;
@@ -101,13 +105,14 @@ public sealed class PerformanceLog : Bindable
     public Task Completion { get; private set; } = Task.CompletedTask;
 
     internal PerformanceLog(TimeProvider? clock = null, Func<string, TextWriter>? open = null, Action<string>? report = null,
-        RecordingLimits? limits = null, string? folder = null)
+        RecordingLimits? limits = null, string? folder = null, Action<string>? historySink = null)
     {
         _limits = limits ?? RecordingLimits.Default;
         OutputFolder = folder ?? Folder;
         _clock = clock ?? TimeProvider.System;
         _open = open ?? (path => new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read)));
         _report = report ?? LoggerFactory.Create().Error;
+        _historySink = historySink ?? LoggerFactory.Create().Info;
     }
 
     private readonly record struct GameSnapshot(string Name, int Monsters, int PartySize);
@@ -282,6 +287,51 @@ public sealed class PerformanceLog : Bindable
         string message = $"Debug recording {name} may be incomplete. {reason}";
         Status = message;
         QueueReport(message);
+    }
+
+    // Independent of error reporting and exit. Keep only the latest waiting batch.
+    private void QueueHistory(string[] batch)
+    {
+        if (batch.Length == 0)
+            return;
+
+        lock (_historyGate)
+        {
+            if (_sendingHistory)
+            {
+                _pendingHistory = batch;
+                return;
+            }
+            _sendingHistory = true;
+            _ = Task.Run(() => DrainHistory(batch));
+        }
+    }
+
+    private void DrainHistory(string[] batch)
+    {
+        while (true)
+        {
+            try
+            {
+                foreach (string line in batch)
+                    _historySink(line);
+            }
+            catch (Exception)
+            {
+                // Drop the failed batch. Reporting through the same sink could recurse.
+            }
+
+            lock (_historyGate)
+            {
+                if (_pendingHistory == null)
+                {
+                    _sendingHistory = false;
+                    return;
+                }
+                batch = _pendingHistory;
+                _pendingHistory = null;
+            }
+        }
     }
 
     private void QueueReport(string message)
@@ -620,6 +670,7 @@ public sealed class PerformanceLog : Bindable
                 await _export.ConfigureAwait(false);
                 store.Finish(!_writerFailed && Capture.LastError == null);
                 store.CheckCapacity();
+                owner.QueueHistory(_wilds.Damage.Summary());
             }
         }
 

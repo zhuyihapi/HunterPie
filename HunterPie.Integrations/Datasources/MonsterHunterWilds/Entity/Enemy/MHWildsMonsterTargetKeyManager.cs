@@ -1,4 +1,5 @@
 ﻿using HunterPie.Core.Observability.Logging;
+using HunterPie.Integrations.Datasources.MonsterHunterWilds.Definitions.Player;
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Definitions.Monster;
 
 namespace HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Enemy;
@@ -46,6 +47,19 @@ public class MHWildsMonsterTargetKeyManager
     {
         lock (_lock)
             _monsterTargetKeys.Clear();
+    }
+
+    internal float SumDamage(ReadOnlySpan<MHWildsTargetDamage> hits)
+    {
+        // Use one target set for the entire history. Never hold the lock over I/O.
+        lock (_lock)
+        {
+            float total = 0;
+            foreach (ref readonly var hit in hits)
+                if (_questTargetKeys is { } quest ? quest.AsSpan().Contains(hit.TargetKey) : _monsterTargetKeys.Contains(hit.TargetKey))
+                    total += hit.Damage;
+            return total;
+        }
     }
 
     public bool IsMonster(int targetKey)
