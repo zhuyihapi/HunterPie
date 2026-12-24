@@ -60,15 +60,6 @@
     <Compile Update="GUI\Parts\Debug\Views\EventTrackerView.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Update="Features\Notifications\Views\NotificationsPanelView.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
-    <Compile Update="Features\Notifications\Views\NotificationView.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
-    <Compile Update="Features\Patches\Views\PatchesView.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
     <Compile Update="UI\Header\Views\HeaderView.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
@@ -86,12 +77,6 @@
     </Compile>
   </ItemGroup>
   <ItemGroup>
-    <Page Update="Features\Statistics\Details\Views\MonsterDetailsView.xaml">
-      <SubType>Designer</SubType>
-    </Page>
-    <Page Update="Features\Statistics\Details\Views\QuestDetailsView.xaml">
-      <SubType>Designer</SubType>
-    </Page>
     <Page Update="Features\Settings\Views\SettingsView.xaml">
       <SubType>Designer</SubType>
     </Page>
@@ -114,15 +99,6 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Update="GUI\Parts\Debug\Views\EventTrackerView.xaml">
-      <SubType>Designer</SubType>
-    </Page>
-    <Page Update="Features\Notifications\Views\NotificationsPanelView.xaml">
-      <SubType>Designer</SubType>
-    </Page>
-    <Page Update="Features\Notifications\Views\NotificationView.xaml">
-      <SubType>Designer</SubType>
-    </Page>
-    <Page Update="Features\Patches\Views\PatchesView.xaml">
       <SubType>Designer</SubType>
     </Page>
     <None Update="Themes\Default\Template.xaml">
