@@ -73,7 +73,7 @@ The badges update after successful Windows checks on `main`. The test count incl
 
 See [Windows test runs](https://github.com/zhuyihapi/HunterPie/actions/workflows/ci.yml) for summaries and per-suite TRX and Cobertura reports.
 
-With the .NET 10 SDK on Windows x64 and the Localization submodule initialized, run `pwsh -File Scripts/Test-Windows.ps1` from the repository root. To run one suite during development, pick the corresponding command.
+With the .NET 10 SDK on Windows x64 and the Localization submodule initialized, run `pwsh -File Scripts/Test-Windows.ps1` from the repository root. The script builds the managed projects once using `tests/Windows.slnf`, then runs up to three suites concurrently with separate results directories. Include new test projects in the filter. To run one suite during development, pick the corresponding command.
 
 ```powershell
 dotnet test tests/HunterPie.Core.Tests -c Release
