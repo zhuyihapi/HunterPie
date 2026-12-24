@@ -1,4 +1,4 @@
-﻿using System.Windows.Controls;
+using System.Windows.Controls;
 
 namespace HunterPie.UI.Overlay.Widgets.Monster.Views;
 
@@ -10,5 +10,7 @@ public partial class BossMonsterView : UserControl
     public BossMonsterView()
     {
         InitializeComponent();
+        if (Diagnostics.HudTiming.Enabled)
+            _ = new HealthPresentation(HealthGauge);
     }
 }

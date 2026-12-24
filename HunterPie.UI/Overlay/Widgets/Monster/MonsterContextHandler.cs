@@ -1,4 +1,4 @@
-﻿using HunterPie.Core.Client.Configuration.Overlay;
+using HunterPie.Core.Client.Configuration.Overlay;
 using HunterPie.Integrations.Datasources.Common.Entity.Enemy;
 using HunterPie.Core.Game.Entity.Enemy;
 using HunterPie.Core.Game.Entity.Game;
@@ -25,6 +25,7 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
     public readonly IMonster Context;
     private readonly MonsterLifetime _lifetime;
     private volatile bool _disposed;
+    internal HealthFeed Samples { get; } = Diagnostics.HudTiming.Enabled ? new() : null;
     internal event Action SelectionChanged;
     internal Target LastTarget { get; set; }
     internal override WildsEntity TraceEntity => (Context as MHWildsMonster)?.TraceEntity;
@@ -237,12 +238,20 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
         SelectionChanged?.Invoke();
     }
 
+    private void PublishHealth()
+    {
+        double max = Context.MaxHealth;
+        double current = Context.Health;
+        Samples?.Publish(new(current, max, System.Diagnostics.Stopwatch.GetTimestamp(), _game.Player?.StageId ?? -1));
+        MaxHealth = max;
+        Health = current;
+    }
+
     private void OnHealthUpdate(object sender, EventArgs e)
     {
         if (_disposed || _lifetime.IsTerminal)
             return;
-        MaxHealth = Context.MaxHealth;
-        Health = Context.Health;
+        PublishHealth();
         UpdateEligibility();
         IsCapturable = CaptureThreshold >= (Health / MaxHealth);
     }
@@ -260,8 +269,7 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
             FetchMonsterIcon();
         }
 
-        MaxHealth = Context.MaxHealth;
-        Health = Context.Health;
+        PublishHealth();
 
         HandleTargetUpdate(
             lockOnTarget: Context.Target,
@@ -351,6 +359,7 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
     public void Dispose()
     {
         _disposed = true;
+        Samples?.Close();
         SelectionChanged = null;
         UnhookEvents();
 
