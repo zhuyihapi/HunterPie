@@ -17,6 +17,7 @@ public static class ConfigurationTemplateProvider
         { typeof(KeybindingPropertyViewModel), DataTemplateFactory.Create<KeybindingConfigurationPropertyView>() },
         { typeof(PositionPropertyViewModel), DataTemplateFactory.Create<PositionConfigurationPropertyView>() },
         { typeof(RangePropertyViewModel), DataTemplateFactory.Create<RangeConfigurationPropertyView>() },
+        { typeof(SecretPropertyViewModel), DataTemplateFactory.Create<SecretConfigurationPropertyView>() },
         { typeof(StringPropertyViewModel), DataTemplateFactory.Create<StringConfigurationPropertyView>() },
         { typeof(ColorPropertyViewModel), DataTemplateFactory.Create<ColorConfigurationPropertyView>() },
         { typeof(AbnormalityTrayPropertyViewModel), DataTemplateFactory.Create<AbnormalityTrayConfigurationPropertyView>() },

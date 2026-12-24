@@ -2,6 +2,9 @@ using HunterPie.Core.Client;
 using HunterPie.Internal.Initializers;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json.Linq;
+using HunterPie.Core.Crypto;
+using HunterPie.DI;
+using HunterPie.DI.Registry;
 using System.IO;
 
 namespace HunterPie.Tests;
@@ -15,9 +18,21 @@ public class ConfigMigrationTests
     private string Local => Path.Combine(_temp, "Local");
     private string Prepare() => ConfigStorage.Prepare(Install, Local);
 
+    // The normal startup registry handles secret fields. Never use real credentials in tests.
+    private sealed class EmptySecrets : ICryptoService
+    {
+        public string Encrypt(string value) => string.Empty;
+        public string Decrypt(string encrypted) => string.Empty;
+    }
+
+    [TestInitialize]
+    public void Initialize() =>
+        DependencyContainer.SetRegistry(new DependencyRegistry().WithSingle<ICryptoService>(_ => new EmptySecrets()));
+
     [TestCleanup]
     public void Cleanup()
     {
+        DependencyContainer.SetRegistry(null!);
         Directory.Delete(_temp, true);
     }
 

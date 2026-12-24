@@ -20,6 +20,7 @@ internal class SettingsModule : IDependencyModule
             .WithSingle<MonsterDetailsConfigurationPropertyBuilder>()
             .WithSingle<PositionConfigurationPropertyBuilder>()
             .WithSingle<RangeConfigurationPropertyBuilder>()
+            .WithSingle<SecretConfigurationPropertyBuilder>()
             .WithSingle<StringConfigurationPropertyBuilder>()
             .WithSingle<ConfigurationAdapter>()
             .WithSingle<FeatureFlagAdapter>();

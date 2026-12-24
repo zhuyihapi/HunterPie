@@ -1,0 +1,59 @@
+﻿<UserControl x:Class="HunterPie.Features.Notifications.Views.NotificationsPanelView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:views="clr-namespace:HunterPie.Features.Notifications.Views"
+             mc:Ignorable="d"
+             d:Width="300"
+             d:Height="400"
+             Loaded="OnLoaded">
+    <Border BorderThickness="1"
+            BorderBrush="{DynamicResource Brushes.HunterPie.Border}"
+            CornerRadius="5"
+            Background="{DynamicResource Brushes.HunterPie.Background.Secondary}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="30"/>
+                <RowDefinition/>
+            </Grid.RowDefinitions>
+            <StackPanel Orientation="Horizontal">
+                <Rectangle Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
+                           Fill="{DynamicResource Brushes.HunterPie.Foreground.Secondary}"
+                           Margin="6"
+                           Opacity="0.2">
+                    <Rectangle.OpacityMask>
+                        <ImageBrush ImageSource="{DynamicResource ICON_BELL}"/>
+                    </Rectangle.OpacityMask>
+                </Rectangle>
+                <TextBlock Text="Notifications"
+                           Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"
+                           VerticalAlignment="Center"
+                           FontSize="15"
+                           FontWeight="Medium"
+                           Opacity="0.2"/>
+            </StackPanel>
+            <Separator Grid.Row="1"
+                       VerticalAlignment="Top"
+                       Margin="3,0,3,0"
+                       Background="{DynamicResource Brushes.HunterPie.Border}"
+                       Opacity="0.1"/>
+            <ItemsControl ItemsSource="{Binding Notifications, Mode=OneWay}" 
+                          Grid.Row="1"
+                          Margin="2">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Vertical"
+                                    IsItemsHost="True"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <views:NotificationView Margin="5"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Grid>
+    </Border>
+</UserControl>

@@ -8,4 +8,5 @@ public static class FeatureFlags
     public const string FEATURE_ADVANCED_DEV = "feature_enable_advanced_dev";
 
     public const string FEATURE_RISE_DAMAGE_METER = "feature_enable_rise_dps";
+    public const string FEATURE_IN_APP_NOTIFICATIONS = "feature_enable_in_app_notifications";
 }

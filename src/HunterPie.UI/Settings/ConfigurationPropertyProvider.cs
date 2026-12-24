@@ -21,6 +21,7 @@ public static class ConfigurationPropertyProvider
         { typeof(Keybinding), typeof(KeybindingConfigurationPropertyBuilder) },
         { typeof(Position), typeof(PositionConfigurationPropertyBuilder) },
         { typeof(Range), typeof(RangeConfigurationPropertyBuilder) },
+        { typeof(Secret), typeof(SecretConfigurationPropertyBuilder) },
         { typeof(string), typeof(StringConfigurationPropertyBuilder) },
         { typeof(AbnormalityTrays), typeof(AbnormalityTrayConfigurationPropertyBuilder) },
         { typeof(MonsterDetailsConfiguration), typeof(MonsterDetailsConfigurationPropertyBuilder) }

@@ -428,6 +428,29 @@
 		</Setter>
 	</Style>
 
+	<!--  PasswordBox  -->
+	<Style x:Key="{x:Type PasswordBox}"
+	       TargetType="{x:Type PasswordBox}">
+		<Setter Property="CaretBrush" Value="{DynamicResource Brushes.HunterPie.Accent}" />
+		<Setter Property="Foreground" Value="{DynamicResource Brushes.HunterPie.Foreground.Primary}" />
+		<Setter Property="FontFamily" Value="{DynamicResource Font.Default}" />
+		<Setter Property="FontSize" Value="14" />
+		<Setter Property="Template">
+			<Setter.Value>
+				<ControlTemplate TargetType="PasswordBox">
+					<Border BorderBrush="{DynamicResource Brushes.HunterPie.Border}"
+					        BorderThickness="1"
+					        Background="{DynamicResource Brushes.HunterPie.Background.Primary}"
+					        CornerRadius="5">
+						<ScrollViewer x:Name="PART_ContentHost"
+						              Background="Transparent"
+						              SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+					</Border>
+				</ControlTemplate>
+			</Setter.Value>
+		</Setter>
+	</Style>
+
 	<!--  Highlight  -->
 	<Style x:Key="StyleHighlight"
 	       TargetType="{x:Type Rectangle}">

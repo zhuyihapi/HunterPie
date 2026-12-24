@@ -17,5 +17,7 @@ public class SlidingWindow<T>(int size) where T : struct
 
     public T? GetFirst() => _list.First?.Value ?? default;
 
+    public T? GetLast() => _list.Last?.Value ?? default;
+
     public void AdjustSize(int size) => _size = size;
 }

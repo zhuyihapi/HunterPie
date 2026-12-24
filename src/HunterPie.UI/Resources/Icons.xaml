@@ -412,10 +412,34 @@
         </DrawingImage.Drawing>
     </DrawingImage>
 
+    <DrawingImage x:Key="ICON_IMAGE">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 V24 H24 V0 H0 Z">
+                <GeometryDrawing Geometry="F1 M24,24z M0,0z M2.25,15.75L7.409,10.591A2.25,2.25,0,0,1,10.591,10.591L15.75,15.75 M14.25,14.25L15.659,12.841A2.25,2.25,0,0,1,18.841,12.841L21.75,15.75 M3.75,19.5L20.25,19.5A1.5,1.5,0,0,0,21.75,18L21.75,6A1.5,1.5,0,0,0,20.25,4.5L3.75,4.5A1.5,1.5,0,0,0,2.25,6L2.25,18A1.5,1.5,0,0,0,3.75,19.5z M14.25,8.25L14.258,8.25 14.258,8.258 14.25,8.258 14.25,8.25z M14.625,8.25A0.375,0.375,0,1,1,13.875,8.25A0.375,0.375,0,0,1,14.625,8.25z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#FF000000" Thickness="1.5" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" MiterLimit="1" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
     <DrawingImage x:Key="ICON_BACK">
         <DrawingImage.Drawing>
             <DrawingGroup ClipGeometry="M0,0 V512 H512 V0 H0 Z">
                 <GeometryDrawing Geometry="F1 M512,512z M0,0z M244,400L100,256 244,112 M120,256L412,256">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#FF000000" Thickness="48" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" MiterLimit="1" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <DrawingImage x:Key="ICON_ARROW_RIGHT">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 V512 H512 V0 H0 Z">
+                <GeometryDrawing Geometry="F1 M512,512z M0,0z M184,112L328,256 184,400">
                     <GeometryDrawing.Pen>
                         <Pen Brush="#FF000000" Thickness="48" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" MiterLimit="1" />
                     </GeometryDrawing.Pen>
@@ -486,7 +510,21 @@
         </DrawingImage.Drawing>
     </DrawingImage>
 
+    <DrawingImage x:Key="ICON_ACCOUNT">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 V512 H512 V0 H0 Z">
+                <GeometryDrawing Brush="#FF000000" Geometry="F1 M512,512z M0,0z M332.64,64.58C313.18,43.57 286,32 256,32 225.84,32 198.57,43.5 179.2,64.38 159.62,85.49 150.08,114.18 152.32,145.16 156.76,206.28 203.27,256 256,256 308.73,256 355.16,206.29 359.67,145.18 361.94,114.48 352.34,85.85 332.64,64.58z M432,480L80,480A31,31,0,0,1,55.8,468.87C49.3,461.1 46.68,450.49 48.62,439.76 57.06,392.94 83.4,353.61 124.8,326 161.58,301.49 208.17,288 256,288 303.83,288 350.42,301.5 387.2,326 428.6,353.6 454.94,392.93 463.38,439.75 465.32,450.48 462.7,461.09 456.2,468.86A31,31,0,0,1,432,480z" />
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 
+    <DrawingImage x:Key="ICON_CLOUD_CHECK">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 V512 H512 V0 H0 Z">
+                <GeometryDrawing Brush="#FF000000" Geometry="F1 M512,512z M0,0z M424.44,227.25A16,16,0,0,1,412.32,214.86C404.64,178.18,387.87,146.71,363.14,122.86A153.57,153.57,0,0,0,256,80C220.5,80,187.76,91.69,161.32,113.8A156.24,156.24,0,0,0,119.32,169.8A16,16,0,0,1,107.95,178.95C80.95,184.57 56.88,196.29 38.77,212.82 13.39,235.88 0,267.42 0,304 0,340 14.38,372.88 40.49,396.59 65.64,419.43 99.56,432 136,432L396,432C428.37,432 456.23,423.43 476.59,407.23 499.76,388.78 512,361.39 512,328 512,270.43 470,237.42 424.44,227.25z M329.24,218.31L221.44,346.31A16,16,0,0,1,209.44,352L209.17,352A16,16,0,0,1,197.29,346.72L151.39,295.85C145.62,289.46,145.57,279.52,151.69,273.45A16,16,0,0,1,174.85,274.08L208.75,311.66 304.75,197.66A16,16,0,1,1,329.23,218.28z" />
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 
     <DrawingImage x:Key="ICON_TRASH">
         <DrawingImage.Drawing>
@@ -496,6 +534,13 @@
         </DrawingImage.Drawing>
     </DrawingImage>
 
+    <DrawingImage x:Key="ICON_CLOUD_DOWNLOAD_MASK">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 V512 H512 V0 H0 Z">
+                <GeometryDrawing Brush="#FF000000" Geometry="F1 M512,512z M0,0z M472.7,189.5C459.44,181.07,442.87,174.94,424.62,171.57A16,16,0,0,1,412,159.28C404.14,124.77 387.4,95.15 362.85,72.7 334.15,46.45 296.21,32 256,32 220.65,32 188,43.08 161.63,64A150.13,150.13,0,0,0,119.68,116.83A16.05,16.05,0,0,1,108,125.8C80.87,130.7 57.47,140.48 39.59,154.5 13.7,174.83 0,203.56 0,237.6 0,305 55.93,352 136,352L240,352 240,224.45C240,215.84,246.62,208.45,255.23,208.02A16,16,0,0,1,272,224L272,352 396,352C468.64,352 512,317.76 512,260.4 512,230.35 498.41,205.83 472.7,189.5z M240,425.42L203.3,388.78A16,16,0,0,0,180.7,411.43L244.7,475.32A16,16,0,0,0,267.3,475.32L331.3,411.43A16,16,0,0,0,308.7,388.78L272,425.42 272,352 240,352z" />
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 
     <DrawingImage x:Key="Icons.Camera">
         <DrawingImage.Drawing>
@@ -506,6 +551,22 @@
         </DrawingImage.Drawing>
     </DrawingImage>
 
+    <DrawingImage x:Key="ICON_LOCK_CHECK_MASK">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 V512 H512 V0 H0 Z">
+                <GeometryDrawing Geometry="F1 M512,512z M0,0z M320,264L230.4,376 192,331.12">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#FF000000" Thickness="32" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" MiterLimit="1" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="F1 M512,512z M0,0z M80,176A16,16,0,0,0,64,192L64,408C64,438.24,89.76,464,120,464L392,464C422.24,464,448,439.49,448,409.25L448,192A16,16,0,0,0,432,176z M160,176L160,144A96,96,0,0,1,256,48L256,48A96,96,0,0,1,352,144L352,176">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#FF000000" Thickness="32" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" MiterLimit="1" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 
     <DrawingImage x:Key="ICON_ERROR_MASK">
         <DrawingImage.Drawing>
@@ -532,7 +593,22 @@
         </DrawingImage.Drawing>
     </DrawingImage>
 
+    <DrawingImage x:Key="ICON_BELL">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 V512 H512 V0 H0 Z">
+                <GeometryDrawing Brush="{StaticResource Gray@100}" Geometry="F1 M512,512z M0,0z M440.08,341.31C438.42,339.31 436.79,337.31 435.19,335.38 413.19,308.77 399.88,292.71 399.88,217.38 399.88,178.38 390.55,146.38 372.16,122.38 358.6,104.65 340.27,91.2 316.11,81.26A3,3,0,0,1,315.29,80.59C306.6,51.49 282.82,32 256,32 229.18,32 205.41,51.49 196.72,80.56A3.13,3.13,0,0,1,195.91,81.21C139.53,104.42 112.13,148.95 112.13,217.35 112.13,292.71 98.84,308.77 76.82,335.35 75.22,337.28 73.59,339.24 71.93,341.28A35.16,35.16,0,0,0,67.28,378.9C73.45,391.9,86.6,399.97,101.61,399.97L410.5,399.97C425.44,399.97,438.5,391.91,444.69,378.97A35.17,35.17,0,0,0,440.08,341.31z M256,480A80.06,80.06,0,0,0,326.44,437.87A4,4,0,0,0,322.9,432L189.12,432A4,4,0,0,0,185.57,437.87A80.06,80.06,0,0,0,256,480z" />
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 
+    <DrawingImage x:Key="ICON_DISCONNECTED_ACCOUNT">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 V512 H512 V0 H0 Z">
+                <GeometryDrawing Brush="{StaticResource White}" Geometry="F1 M512,512z M0,0z M256,48C141.31,48 48,141.31 48,256 48,370.69 141.31,464 256,464 370.69,464 464,370.69 464,256 464,141.31 370.69,48 256,48z M258,144A72,72,0,1,1,186,216A72,72,0,0,1,258,144z M256,432A175.55,175.55,0,0,1,126.82,375.4C135.66,329.62 215.06,320 256,320 296.94,320 376.34,329.62 385.18,375.39A175.52,175.52,0,0,1,256,432z" />
+
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
     <DrawingImage x:Key="ICON_COHOOT">
         <DrawingImage.Drawing>
     <DrawingGroup ClipGeometry="M0,0 V67.733335 H67.733332 V0 H0 Z">
@@ -844,6 +920,13 @@
         </DrawingImage.Drawing>
     </DrawingImage>
 
+    <DrawingImage x:Key="ICON_DOWNLOAD_YELLOW">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 V512 H512 V0 H0 Z">
+                <GeometryDrawing Brush="#ffab66" Geometry="F1 M512,512z M0,0z M256,464C370.87,464 464,370.87 464,256 464,141.13 370.87,48 256,48 141.13,48 48,141.13 48,256 48,370.87 141.13,464 256,464z M164.64,251.35A16,16,0,0,1,187.27,251.26L240,303.58 240,170A16,16,0,0,1,272,170L272,303.58 324.73,251.26A16,16,0,1,1,347.27,274L267.27,353.39A16,16,0,0,1,244.73,353.39L164.73,274A16,16,0,0,1,164.64,251.35z" />
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 
     <DrawingImage x:Key="ICON_PATREON">
         <DrawingImage.Drawing>
@@ -1026,6 +1109,41 @@
         </DrawingImage.Drawing>
     </DrawingImage>
 
+    <DrawingImage x:Key="ICON_STATISTICS">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 V512 H512 V0 H0 Z">
+                <GeometryDrawing Geometry="F1 M512,512z M0,0z M32,32L32,464A16,16,0,0,0,48,480L480,480">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{StaticResource White@500}" Thickness="32" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" MiterLimit="1" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{StaticResource White@500}" Thickness="32" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" MiterLimit="1" />
+                    </GeometryDrawing.Pen>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry RadiusX="20" RadiusY="20" Rect="96,224,80,192" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{StaticResource White@500}" Thickness="32" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" MiterLimit="1" />
+                    </GeometryDrawing.Pen>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry RadiusX="20" RadiusY="20" Rect="240,176,80,240" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{StaticResource White@500}" Thickness="32" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" MiterLimit="1" />
+                    </GeometryDrawing.Pen>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry RadiusX="20" RadiusY="20" Rect="383.64,112,80,304" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 
     <DrawingImage x:Key="ICON_CONSOLE">
         <DrawingImage.Drawing>
@@ -1043,6 +1161,24 @@
         </DrawingImage.Drawing>
     </DrawingImage>
 
+    <DrawingImage x:Key="ICON_CHANGELOG">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <DrawingGroup.Children>
+                    <GeometryDrawing Geometry="F1 M 19.0521,19.5208L 15.7812,16.8333L 15.7812,11.4792">
+                        <GeometryDrawing.Pen>
+                            <Pen Thickness="2" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" Brush="{StaticResource White}"/>
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                    <GeometryDrawing Geometry="F1 M 15.7813,6.70833C 21.7528,6.70833 26.5938,11.5493 26.5938,17.5208C 26.5938,23.4924 21.7528,28.3333 15.7813,28.3333C 9.80967,28.3333 4.96875,23.4924 4.96875,17.5208C 4.96875,11.5493 9.80967,6.70833 15.7813,6.70833 Z ">
+                        <GeometryDrawing.Pen>
+                            <Pen Thickness="3" LineJoin="Round" Brush="{StaticResource White}"/>
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                </DrawingGroup.Children>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 
     <DrawingImage x:Key="ICON_DISCORD">
         <DrawingImage.Drawing>
@@ -1057,6 +1193,18 @@
         </DrawingImage.Drawing>
     </DrawingImage>
 
+    <DrawingImage x:Key="ICON_RPC">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 V55 H71 V0 H0 Z">
+                <DrawingGroup Opacity="1">
+                    <DrawingGroup.ClipGeometry>
+                        <RectangleGeometry RadiusX="0" RadiusY="0" Rect="0,0,71,55" />
+                    </DrawingGroup.ClipGeometry>
+                    <GeometryDrawing Brush="{StaticResource White@500}" Geometry="F1 M71,55z M0,0z M60.1045,4.8978C55.5792,2.8214 50.7265,1.2916 45.6527,0.41542 45.5603,0.39851 45.468,0.440769 45.4204,0.525289 44.7963,1.6353 44.105,3.0834 43.6209,4.2216 38.1637,3.4046 32.7345,3.4046 27.3892,4.2216 26.905,3.0581 26.1886,1.6353 25.5617,0.525289 25.5141,0.443589 25.4218,0.40133 25.3294,0.41542 20.2584,1.2888 15.4057,2.8186 10.8776,4.8978 10.8384,4.9147 10.8048,4.9429 10.7825,4.9795 1.57795,18.7309 -0.943561,32.1443 0.293408,45.3914 0.299005,45.4562 0.335386,45.5182 0.385761,45.5576 6.45866,50.0174 12.3413,52.7249 18.1147,54.5195 18.2071,54.5477 18.305,54.5139 18.3638,54.4378 19.7295,52.5728 20.9469,50.6063 21.9907,48.5383 22.0523,48.4172 21.9935,48.2735 21.8676,48.2256 19.9366,47.4931 18.0979,46.6 16.3292,45.5858 16.1893,45.5041 16.1781,45.304 16.3068,45.2082 16.679,44.9293 17.0513,44.6391 17.4067,44.3461 17.471,44.2926 17.5606,44.2813 17.6362,44.3151 29.2558,49.6202 41.8354,49.6202 53.3179,44.3151 53.3935,44.2785 53.4831,44.2898 53.5502,44.3433 53.9057,44.6363 54.2779,44.9293 54.6529,45.2082 54.7816,45.304 54.7732,45.5041 54.6333,45.5858 52.8646,46.6197 51.0259,47.4931 49.0921,48.2228 48.9662,48.2707 48.9102,48.4172 48.9718,48.5383 50.038,50.6034 51.2554,52.5699 52.5959,54.435 52.6519,54.5139 52.7526,54.5477 52.845,54.5195 58.6464,52.7249 64.529,50.0174 70.6019,45.5576 70.6551,45.5182 70.6887,45.459 70.6943,45.3942 72.1747,30.0791 68.2147,16.7757 60.1968,4.9823 60.1772,4.9429 60.1437,4.9147 60.1045,4.8978z M23.7259,37.3253C20.2276,37.3253 17.3451,34.1136 17.3451,30.1693 17.3451,26.225 20.1717,23.0133 23.7259,23.0133 27.308,23.0133 30.1626,26.2532 30.1066,30.1693 30.1066,34.1136 27.28,37.3253 23.7259,37.3253z M47.3178,37.3253C43.8196,37.3253 40.9371,34.1136 40.9371,30.1693 40.9371,26.225 43.7636,23.0133 47.3178,23.0133 50.9,23.0133 53.7545,26.2532 53.6986,30.1693 53.6986,34.1136 50.9,37.3253 47.3178,37.3253z" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 
     <DrawingImage x:Key="ICON_GITHUB">
         <DrawingImage.Drawing>
@@ -1123,6 +1271,17 @@
         </DrawingImage.Drawing>
     </DrawingImage>
 
+    <DrawingImage x:Key="ICON_NOTIFICATION">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 V512 H512 V0 H0 Z">
+                <GeometryDrawing Geometry="F1 M512,512z M0,0z M427.68,351.43C402,320 383.87,304 383.87,217.35 383.87,138 343.35,109.73 310,96 305.57,94.18 301.4,90 300.05,85.45 294.2,65.54 277.8,48 256,48 234.2,48 217.79,65.55 212,85.47 210.65,90.07 206.48,94.18 202.05,96 168.66,109.75 128.18,137.92 128.18,217.35 128.13,304 110,320 84.32,351.43 73.68,364.45 83,384 101.61,384L410.49,384C429,384,438.26,364.39,427.68,351.43z M320,384L320,400A64,64,0,0,1,192,400L192,384">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{StaticResource White}" Thickness="32" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" MiterLimit="1" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 
     <DrawingImage x:Key="ICON_ERROR">
         <DrawingImage.Drawing>
@@ -1157,8 +1316,55 @@
         </DrawingImage.Drawing>
     </DrawingImage>
 
+    <DrawingImage x:Key="ICON_SUPPORTER_TIER_2">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 V64 H64 V0 H0 Z">
+                <DrawingGroup Opacity="1" Transform="1,0,0,1,-64,0">
+                    <DrawingGroup Opacity="1" Transform="1,0,0,1,-192,-256">
+                        <DrawingGroup Opacity="1" Transform="1,0,0,1,192,256">
+                            <GeometryDrawing Brush="#FFBCBCBC" Geometry="F0 M64,64z M0,0z M78,47C80,47,85,57.5,85,57.5L71,57.5C71,57.5,76,47,78,47z M114,47C116,47,121,57.5,121,57.5L107,57.5C107,57.5,112,47,114,47z M79,8L69,18 69,28 83,46 109,46 123,28 123,18 113,8 79,8z M80,10L71,19 71,27 84,44 108,44 121,27 121,19 112,10 80,10z M85,23L94,42 79,23 85,23z M107,23L98,42 113,23 107,23z M87,12L87,18 93,12 87,12z M105,12L105,18 99,12 105,12z" />
+                        </DrawingGroup>
+                        <GeometryDrawing Brush="#FFE5E5E5" Geometry="F0 M64,64z M0,0z M279,279L297,279 288,298 279,279z" />
+                        <DrawingGroup Opacity="1" Transform="1,0,0,1,64,0">
+                            <GeometryDrawing Brush="#FFFFFFFF" Geometry="F0 M64,64z M0,0z M215,277L224,268 233,277 215,277z M213,268L213,277 207,277 213,268z M235,268L235,277 241,277 235,268z" />
+                        </DrawingGroup>
+                    </DrawingGroup>
+                </DrawingGroup>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 
+    <DrawingImage x:Key="ICON_SUPPORTER_TIER_1">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 V64 H64 V0 H0 Z">
+                <DrawingGroup Opacity="1" Transform="1,0,0,1,0,-320">
+                    <DrawingGroup Opacity="1" Transform="1,0,0,1,0,320">
+                        <DrawingGroup Opacity="1" Transform="1,0,0,1,-256,-256">
+                            <DrawingGroup Opacity="1" Transform="1,0,0,1,256,256">
+                                <GeometryDrawing Brush="{StaticResource Brushes.HunterPie.Accent}" Geometry="F0 M64,64z M0,0z M32,48.5C34,48.5,39,59,39,59L25,59C25,59,30,48.5,32,48.5z M15,8L5,18 5,28 19,46 45,46 59,28 59,18 49,8 15,8z M16,10L7,19 7,27 20,44 44,44 57,27 57,19 48,10 16,10z M25,24L30,42 20,24 25,24z M39,24L34,42 44,24 39,24z M25,21L30,12 20,21 25,21z M39,21L34,12 44,21 39,21z" />
+                            </DrawingGroup>
+                            <GeometryDrawing Brush="{StaticResource Brushes.HunterPie.Accent}" Geometry="F0 M64,64z M0,0z M284,280L292,280 288,298 284,280z" />
+                            <DrawingGroup Opacity="1" Transform="1,0,0,1,64,0">
+                                <GeometryDrawing Brush="{StaticResource Brushes.HunterPie.Accent}" Geometry="F0 M64,64z M0,0z M220,277L224,268 228,277 220,277z" />
+                            </DrawingGroup>
+                        </DrawingGroup>
+                    </DrawingGroup>
+                </DrawingGroup>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 
+    <DrawingImage x:Key="ICON_LOGOUT">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 V512 H512 V0 H0 Z">
+                <GeometryDrawing Geometry="F1 M512,512z M0,0z M304,336L304,376A40,40,0,0,1,264,416L104,416A40,40,0,0,1,64,376L64,136A40,40,0,0,1,104,96L256,96C278.09,96,304,113.91,304,136L304,176 M368,336L448,256 368,176 M176,256L432,256">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{StaticResource White}" Thickness="32" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" MiterLimit="1" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 
     <!-- Monster Crowns -->
     <DrawingImage x:Key="CROWN_MINI">

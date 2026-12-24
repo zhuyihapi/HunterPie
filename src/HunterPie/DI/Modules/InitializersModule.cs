@@ -9,6 +9,7 @@ public class InitializersModule : IDependencyModule
     {
         registry
             .WithSingle<FileStreamLoggerInitializer>()
+            .WithSingle<LocalConfigInitializer>()
             .WithSingle<FeatureFlagsInitializer>()
             .WithSingle<NativeLoggerInitializer>()
             .WithSingle<ClientConfigMigrationInitializer>()

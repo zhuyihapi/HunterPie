@@ -207,6 +207,14 @@
 		<GradientStop Offset="1" Color="#20D9D9D9" />
 	</RadialGradientBrush>
 
+	<LinearGradientBrush x:Key="Brushes.HunterPie.Supporter.Border" StartPoint="0,1" EndPoint="1,1">
+		<GradientStop Offset="1" Color="#f89b29" />
+		<GradientStop Offset="0" Color="#ff0f7b" />
+	</LinearGradientBrush>
+	<LinearGradientBrush x:Key="Brushes.HunterPie.Supporter.Background" Opacity="0.3" StartPoint="0,1" EndPoint="1,1">
+		<GradientStop Offset="1" Color="#f89b29" />
+		<GradientStop Offset="0" Color="#ff0f7b" />
+	</LinearGradientBrush>
 
 	<!--  Logging  -->
 	<SolidColorBrush x:Key="Brushes.HunterPie.Log.Info">#5cb7f2</SolidColorBrush>
