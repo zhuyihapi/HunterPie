@@ -9,7 +9,6 @@ internal class HeaderModule : IDependencyModule
     public void Register(IDependencyRegistry registry)
     {
         registry
-            .WithSingle<HeaderViewModel>()
-            .WithSingle<AccountMenuViewModel>();
+            .WithSingle<HeaderViewModel>();
     }
 }

@@ -19,7 +19,6 @@ internal static class ConfigStorage
         Directory.CreateDirectory(root);
         Import(ClientConfig.CONFIG_NAME);
         Import(Path.Combine("internal", "feature-flags.json"));
-        Import(Path.Combine("internal", "account_config.json"));
         return root;
 
         void Import(string relative)

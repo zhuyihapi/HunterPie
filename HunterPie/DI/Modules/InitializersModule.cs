@@ -12,7 +12,6 @@ public class InitializersModule : IDependencyModule
             .WithSingle<LocalConfigInitializer>()
             .WithSingle<FeatureFlagsInitializer>()
             .WithSingle<NativeLoggerInitializer>()
-            .WithSingle<RemoteConfigSyncInitializer>()
             .WithSingle<ClientConfigMigrationInitializer>()
             .WithSingle<ClientConfigInitializer>()
             .WithSingle<ConfigManagerInitializer>()

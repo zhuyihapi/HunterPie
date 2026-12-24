@@ -1,7 +1,6 @@
 ﻿using HunterPie.Core.Domain.Interfaces;
 using HunterPie.Core.Settings.Types;
 using HunterPie.Domain.Interfaces;
-using System;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 
@@ -12,14 +11,12 @@ internal class LocalConfigInitializer(ILocalRegistryAsync localRegistryAsync) : 
     private readonly ILocalRegistryAsync _localRegistryAsync = localRegistryAsync;
 
     private const string KEY_SECRET = "secret";
-    private const string CLIENT_ID = "client_id";
 
     public async Task Init()
     {
         using var rng = RandomNumberGenerator.Create();
 
         await GenerateSecretKeyAsync(rng);
-        await GenerateClientIdAsync(rng);
     }
 
     /// <summary>
@@ -35,22 +32,5 @@ internal class LocalConfigInitializer(ILocalRegistryAsync localRegistryAsync) : 
         rng.GetBytes(token);
 
         await _localRegistryAsync.SetAsync(KEY_SECRET, token);
-    }
-
-    /// <summary>
-    /// Generates a new Client Id for this HunterPie client, this will be used in Http requests to the API
-    /// </summary>
-    private async Task GenerateClientIdAsync(RandomNumberGenerator rng)
-    {
-        if (await _localRegistryAsync.ExistsAsync(CLIENT_ID))
-            return;
-
-        byte[] bytes = new byte[16];
-        rng.GetBytes(bytes);
-
-        string token = BitConverter.ToString(bytes)
-            .Replace("-", string.Empty);
-
-        await _localRegistryAsync.SetAsync(CLIENT_ID, token);
     }
 }

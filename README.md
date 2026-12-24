@@ -11,7 +11,7 @@ This fork of [HunterPie](https://github.com/Haato3o/HunterPie-v2), a Windows ove
 
 HunterPie skips rendering work when the overlay is hidden, reduces repeated checks during Wilds monster scans, and batches automatic settings saves.
 
-Game detection, settings, and the overlay run locally. Updates, accounts, telemetry uploads, Discord activity, and automatic save backups are disabled. The only network requests fetch missing monster icons from the HunterPie CDN and cache them locally.
+Game detection, settings, and the overlay run locally. This build omits the automatic updater, online accounts, telemetry uploads, Discord Rich Presence and cloud save backups. The only network requests fetch missing monster icons from the HunterPie CDN and cache them locally.
 
 ### Performance in Monster Hunter Wilds
 

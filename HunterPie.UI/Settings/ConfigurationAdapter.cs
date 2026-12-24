@@ -68,9 +68,6 @@ public class ConfigurationAdapter(
         if (category is null)
             return Array.Empty<ConfigurationCategory>();
 
-        if (HunterPie.Core.Client.ClientInfo.IsOffline && category is HunterPie.Core.Client.Configuration.Integrations.DiscordRichPresence)
-            return [];
-
         if (!categoryType.GetInterfaces().Contains(typeof(ISettings)))
             return Array.Empty<ConfigurationCategory>();
 

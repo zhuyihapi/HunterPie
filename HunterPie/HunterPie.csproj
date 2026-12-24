@@ -85,10 +85,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="DiscordRichPresence" Version="1.0.175" />
-  </ItemGroup>
-
-  <ItemGroup>
     <Resource Include="Resources\Icon.ico" />
   </ItemGroup>
 
@@ -348,8 +344,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="Features\Analytics\Strategies\" />
-    <Folder Include="Features\Backup\Strategies\" />
     <Folder Include="Features\Debug\Services\" />
     <Folder Include="Features\Settings\Factory\" />
     <Folder Include="Features\Statistics\Details\Enums\" />

@@ -59,7 +59,9 @@ public class ConfigStorageTests
         File.WriteAllText(Path.Combine(Install, "internal/other.json"), "unrelated");
         string root = Prepare();
         Assert.IsFalse(File.Exists(Path.Combine(root, "internal/other.json")));
-        foreach (string file in new[] { "config.json", "internal/feature-flags.json", "internal/account_config.json" })
+        Assert.IsFalse(File.Exists(Path.Combine(root, "internal/account_config.json")));
+        Assert.AreEqual("legacy", File.ReadAllText(Path.Combine(Install, "internal/account_config.json")));
+        foreach (string file in new[] { "config.json", "internal/feature-flags.json" })
         {
             string destination = Path.Combine(root, file);
             Assert.AreEqual("legacy", File.ReadAllText(destination));
@@ -86,13 +88,15 @@ public class ConfigStorageTests
     {
         Directory.CreateDirectory(Install);
         string old = Path.Combine(Install, "config.json");
-        const string content = """{"Version":3,"Client":{"PollingRate":75}}""";
+        const string content = """{"Version":3,"Client":{"PollingRate":75,"EnableAutoUpdate":true,"SupporterSecretToken":"obsolete"}}""";
         File.WriteAllText(old, content);
         string file = Path.Combine(Prepare(), "config.json");
         new ClientConfigMigrationInitializer().InitializeFile(file);
         var config = JObject.Parse(File.ReadAllText(file));
         Assert.AreEqual(4, (int)config["Version"]!);
         Assert.AreEqual(75, (int)config["Client"]!["PollingRate"]!);
+        Assert.IsNull(config["Client"]!["EnableAutoUpdate"]);
+        Assert.IsNull(config["Client"]!["SupporterSecretToken"]);
         Assert.AreEqual(content, File.ReadAllText(old));
     }
 }

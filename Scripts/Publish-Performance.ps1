@@ -69,8 +69,6 @@ Manual download: $download (Run apps > .NET Desktop Runtime > Windows x64)
 "@
         }
         Copy-Item "$nuget\newtonsoft.json\13.0.1\LICENSE.md" "$licenses\Newtonsoft.Json.md"
-        $mit = (Get-Content Localization/LICENSE -Raw) -replace 'Copyright \(c\) 2022 HunterPie','Copyright (c) Lachee 2018'
-        $mit | Set-Content "$licenses\DiscordRichPresence.txt"
         Invoke-WebRequest 'https://raw.githubusercontent.com/Live-Charts/Live-Charts/master/LICENSE.TXT' -OutFile "$licenses\LiveCharts.txt" -TimeoutSec 20 -MaximumRetryCount 2
         $version = (Get-Item "$stage\HunterPie.exe").VersionInfo.FileVersion
         @"
