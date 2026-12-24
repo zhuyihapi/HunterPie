@@ -30,6 +30,17 @@ class WildsWindowsTest(unittest.TestCase):
             writer.writeheader()
             writer.writerows(rows)
 
+    def test_four_member_distribution(self):
+        rows = [sample(i, party_size=4, monster_count=2, overlay_max_ms=i) for i in range(1, 103)]
+        rows[100]["gc_pause_ms"] = 0
+        rows[101]["overlay_intervals"] = 0
+        self.write(rows)
+        result = report(self.path, "four")
+        self.assertEqual(result["p99_overlay_max_ms"], 100)
+        self.assertEqual(result["overlay_max_ms_counts"][-1], (101, 1))
+        self.assertEqual(result["gap_windows"], 1)
+        self.assertEqual(result["gaps_without_pause"], 1)
+
     def test_weights_and_rotated_summary(self):
         self.write([sample(1), sample(2, monster_count=4), sample(3)])
         self.write([sample(5, interval_ms=2000, cpu_pct=5, scan_count=10, scan_avg_ms=5,

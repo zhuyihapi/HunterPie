@@ -43,7 +43,11 @@ internal sealed class PerformanceCounters
     private long _frames;
     private double _frameMs, _frameMax;
 
-    public const string Columns = "gc0,gc1,gc2,config_writes,dispatcher_ms,overlay_intervals,overlay_avg_ms,overlay_max_ms,method_name_losses";
+    internal GapTrace? Trace { get; } = Environment.GetEnvironmentVariable("HUNTERPIE_GAP_TRACE") == "1"
+        ? new(Dispatcher.CurrentDispatcher) : null;
+
+    public string Columns => "gc0,gc1,gc2,config_writes,dispatcher_ms,overlay_intervals,overlay_avg_ms,overlay_max_ms,"
+        + (Trace == null ? "" : GapTrace.Columns + ",") + "method_name_losses";
 
     public void Stop()
     {
@@ -51,6 +55,7 @@ internal sealed class PerformanceCounters
         {
             _stopped ??= Counts.Read();
             _probe?.Abort();
+            Trace?.Stop();
         }
     }
 
@@ -100,6 +105,7 @@ internal sealed class PerformanceCounters
                 _frameMs += ms;
                 _frameMax = Math.Max(_frameMax, ms);
             }
+            Trace?.Frame(Stopwatch.GetTimestamp());
             _previousFrame = time;
         }
     }
@@ -110,6 +116,7 @@ internal sealed class PerformanceCounters
         Counts previous, end;
         long frames;
         double frameMs, frameMax;
+        GapTrace.Sample? gap;
         Dictionary<string, Totals> snapshot;
         Totals overflow;
         lock (_gate)
@@ -133,6 +140,7 @@ internal sealed class PerformanceCounters
             _previous = end;
             (frames, frameMs, frameMax) = (_frames, _frameMs, _frameMax);
             _frameMax = _frameMs = 0;
+            gap = Trace?.Take();
             _frames = 0;
         }
 
@@ -147,7 +155,7 @@ internal sealed class PerformanceCounters
         _spare = snapshot;
 
         return string.Create(CultureInfo.InvariantCulture,
-            $"{end.Gen0 - previous.Gen0},{end.Gen1 - previous.Gen1},{end.Gen2 - previous.Gen2},{end.Writes - previous.Writes},{dispatch:F2},{frames},{frameMs / Math.Max(1, frames):F2},{frameMax:F2},{overflow.Count}");
+            $"{end.Gen0 - previous.Gen0},{end.Gen1 - previous.Gen1},{end.Gen2 - previous.Gen2},{end.Writes - previous.Writes},{dispatch:F2},{frames},{frameMs / Math.Max(1, frames):F2},{frameMax:F2},{(gap.HasValue ? gap.Value.ToString() + "," : "")}{overflow.Count}");
 
         void Write(string name, Totals m)
         {

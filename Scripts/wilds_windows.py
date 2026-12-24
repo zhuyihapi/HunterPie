@@ -65,6 +65,7 @@ def select(base, route, profile):
         raise ValueError("expected first segment")
     if not profile and any(base.parent.glob(base.stem + ".allocations-*.csv")):
         raise ValueError("profiled session")
+    monsters, party = {"five": (5, 1), "four": (2, 4), "eight": (1, 8)}[route]
     longest, current = [], []
     longest_ms = current_ms = 0
     previous_end = None
@@ -78,8 +79,8 @@ def select(base, route, profile):
                       and abs(estimate - previous_end) <= TICKS_PER_SECOND // 10)
         row["start"] = previous_end if continuous else estimate
         previous_end = row["end"]
-        matches = (row["game"] == GAME and int(row["monster_count"]) == (5 if route == "five" else 1)
-                   and int(row["party_size"]) == (1 if route == "five" else 8) and row["ms"] > 0)
+        matches = (row["game"] == GAME and int(row["monster_count"]) == monsters
+                   and int(row["party_size"]) == party and row["ms"] > 0)
         if profile and not (profile[0] <= row["start"] and row["end"] <= profile[1]):
             matches = False
         if not matches or not continuous:
@@ -107,6 +108,7 @@ def metrics(rows, transitions):
     eligible = [row for row in rows if 900 <= row["ms"] <= 1100 and
                 int(row["overlay_intervals"]) > 0 and not int(row.get("coalesced_ticks", 0))]
     gaps = [row for row in eligible if number(row, "overlay_max_ms") > 100]
+    ordered = sorted(number(row, "overlay_max_ms") for row in eligible)
     result = {
         "seconds": ms / 1000,
         "cpu_pct": sum(number(r, "cpu_pct") * r["ms"] for r in rows) / ms,
@@ -120,6 +122,12 @@ def metrics(rows, transitions):
         "excluded_hud_windows": len(rows) - len(eligible),
         "gap_pct": len(gaps) * 100 / len(eligible) if eligible else None,
     }
+    for percentile in (50, 90, 95, 99, 100):
+        index = (len(ordered) * percentile + 99) // 100
+        result[f"p{percentile}_overlay_max_ms"] = ordered[index - 1] if ordered else None
+    result["gap_windows"] = len(gaps)
+    result["gaps_without_pause"] = sum(number(row, "gc_pause_ms") == 0 for row in gaps)
+    result["overlay_max_ms_counts"] = sorted(Counter(ordered).items())
     if transitions is not None:
         def changed(row):
             index = bisect_right(transitions, row["start"])
@@ -169,7 +177,7 @@ def report(base, route, capture=0):
 
     rows = select(base, route, None)
     transitions = bars(base)
-    if route == "five":
+    if route in ("five", "four"):
         return metrics(rows, transitions)
 
     # Assign whole intervals by midpoint. Never prorate discrete collections.
@@ -195,7 +203,7 @@ def report(base, route, capture=0):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("route", choices=("five", "eight"))
+    parser.add_argument("route", choices=("five", "four", "eight"))
     parser.add_argument("summaries", nargs="+", type=Path)
     parser.add_argument("--profile", type=int, default=0, help="allocation capture number for attribution only")
     args = parser.parse_args()

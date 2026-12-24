@@ -115,10 +115,10 @@ internal static partial class Program
         int losses = count - (PerformanceCounters.MaxMethods - PerformanceCounters.ReservedMethods);
         Check(scans.Length <= PerformanceCounters.MaxMethods + 2 &&
             scans.Single(s => s[2] == "[other]")[3] == losses.ToString() &&
-            scans.Sum(s => int.Parse(s[3])) == count + 2 && rows.Sum(s => int.Parse(s[27])) == losses &&
+            scans.Sum(s => int.Parse(s[3])) == count + 2 && rows.Sum(s => int.Parse(s[^2])) == losses &&
             scans.Single(s => s[2] == "Rare")[8] == "99.000", "bounded scanner keys retain spikes and account for overflow");
         Check(rows.Sum(s => int.Parse(s[11])) == count && rows.Sum(s => int.Parse(s[14])) == count &&
-            rows.Sum(s => int.Parse(s[24])) == count - 1 && rows.Sum(s => int.Parse(s[28])) == 11 &&
+            rows.Sum(s => int.Parse(s[24])) == count - 1 && rows.Sum(s => int.Parse(s[^1])) == 11 &&
             rows[1][4] == "12000.0", "one coalesced interval preserves actual elapsed time and UI totals");
     }
 

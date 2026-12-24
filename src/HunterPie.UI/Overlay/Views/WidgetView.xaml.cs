@@ -38,6 +38,7 @@ public partial class WidgetView
     private void Observe()
     {
         _topmost.Stop();
+        LayoutUpdated -= OnLayoutUpdated;
         CompositionTarget.Rendering -= OnRender;
         if (_observed != null)
         {
@@ -69,7 +70,10 @@ public partial class WidgetView
 
     private void RefreshMetrics()
     {
+        LayoutUpdated -= OnLayoutUpdated;
         CompositionTarget.Rendering -= OnRender;
+        if (_observed != null && Diagnostics.PerformanceLog.Current.GapTiming != null)
+            LayoutUpdated += OnLayoutUpdated;
         _observed?.ResetRenderTime();
         if (_observed != null && (_observed.DevelopmentSettings.IsRenderTimeEnabled.Value ||
             Diagnostics.PerformanceLog.Current.IsRecording))
@@ -89,6 +93,8 @@ public partial class WidgetView
 
         User32.SetWindowLong(hWnd, User32.GWL_EXSTYLE, styles);
     }
+
+    private void OnLayoutUpdated(object sender, EventArgs e) => Diagnostics.PerformanceLog.Current.GapTiming?.Layout();
 
     private void OnRender(object sender, object e)
     {
