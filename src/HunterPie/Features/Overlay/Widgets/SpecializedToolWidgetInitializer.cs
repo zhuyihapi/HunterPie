@@ -64,10 +64,9 @@ internal class SpecializedToolWidgetInitializer(IOverlay overlay) : IWidgetIniti
                 config: config
             );
 
-            controller.HookEvents();
             WidgetView view = _overlay.Register(viewModel);
-
             _handlers.Add((controller, view));
+            controller.HookEvents();
         }
 
         return Task.CompletedTask;
@@ -76,10 +75,7 @@ internal class SpecializedToolWidgetInitializer(IOverlay overlay) : IWidgetIniti
     public void Unload()
     {
         foreach ((IContextHandler handler, WidgetView view) in _handlers)
-        {
-            handler.UnhookEvents();
-            _overlay.Unregister(view);
-        }
+            WidgetInitializers.Release(_overlay, handler, view);
 
         _handlers.Clear();
     }

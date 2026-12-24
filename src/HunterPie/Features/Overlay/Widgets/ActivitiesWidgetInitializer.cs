@@ -72,8 +72,8 @@ internal class ActivitiesWidgetInitializer(IOverlay overlay) : IWidgetInitialize
 
     public void Unload()
     {
-        _handler?.UnhookEvents();
-        _overlay.Unregister(_view);
+        WidgetInitializers.Release(_overlay, _handler, _view);
         _handler = null;
+        _view = null;
     }
 }

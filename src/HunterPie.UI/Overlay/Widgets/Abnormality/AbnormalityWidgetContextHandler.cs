@@ -10,6 +10,7 @@ namespace HunterPie.UI.Overlay.Widgets.Abnormality;
 
 internal class AbnormalityWidgetContextHandler : IContextHandler
 {
+    private bool _detached;
     private readonly IContext _context;
     private readonly AbnormalityWidgetConfig _config;
     private readonly AbnormalityBarViewModel _viewModel;
@@ -30,6 +31,7 @@ internal class AbnormalityWidgetContextHandler : IContextHandler
 
     public void HookEvents()
     {
+        _detached = false;
         _context.Game.Player.OnAbnormalityStart += OnAbnormalityStart;
         _context.Game.Player.OnAbnormalityEnd += OnAbnormalityEnd;
     }
@@ -38,6 +40,8 @@ internal class AbnormalityWidgetContextHandler : IContextHandler
     {
         Application.Current.Dispatcher.BeginInvoke(() =>
         {
+            if (_detached)
+                return;
             AbnormalityContextHandler handler = _viewModel.Abnormalities.Cast<AbnormalityContextHandler>()
                 .FirstOrDefault(vm => vm.Context == e);
 
@@ -53,6 +57,8 @@ internal class AbnormalityWidgetContextHandler : IContextHandler
     {
         Application.Current.Dispatcher.BeginInvoke(() =>
         {
+            if (_detached)
+                return;
             if (!_config.AllowedAbnormalities.Contains(e.Id))
                 return;
 
@@ -62,14 +68,20 @@ internal class AbnormalityWidgetContextHandler : IContextHandler
 
     public void UnhookEvents()
     {
+        _detached = true;
         _context.Game.Player.OnAbnormalityStart -= OnAbnormalityStart;
         _context.Game.Player.OnAbnormalityEnd -= OnAbnormalityEnd;
+        foreach (var handler in _viewModel.Abnormalities.OfType<AbnormalityContextHandler>())
+            handler.UnhookEvents();
+        _viewModel.Abnormalities.Clear();
     }
 
     private void UpdateData()
     {
         Application.Current.Dispatcher.BeginInvoke(() =>
         {
+            if (_detached)
+                return;
             foreach (IAbnormality abnormality in _context.Game.Player.Abnormalities)
             {
                 if (!_config.AllowedAbnormalities.Contains(abnormality.Id))

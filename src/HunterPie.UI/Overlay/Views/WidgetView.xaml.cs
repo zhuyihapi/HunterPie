@@ -103,6 +103,9 @@ public partial class WidgetView
         lock (_sync)
         {
             _isClosed = true;
+            if (_flagsSource != null)
+                _flagsSource.PropertyChanged -= OnWidgetTypeChanged;
+            _flagsSource = null;
             Observe();
             base.OnClosed(e);
         }
@@ -118,21 +121,29 @@ public partial class WidgetView
             Context.ViewModel.Settings.Scale.Current += step;
     }
 
+    private WidgetViewModel _flagsSource;
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        if (_isClosed)
+            return;
         SetFlags();
+        if (_flagsSource != null)
+            _flagsSource.PropertyChanged -= OnWidgetTypeChanged;
+        _flagsSource = Context.ViewModel;
+        _flagsSource.PropertyChanged += OnWidgetTypeChanged;
+    }
 
-        Context.ViewModel.PropertyChanged += (_, args) =>
-        {
-            if (args.PropertyName != nameof(WidgetViewModel.Type))
-                return;
-
+    private void OnWidgetTypeChanged(object sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(WidgetViewModel.Type))
             Dispatcher.BeginInvoke(SetFlags);
-        };
     }
 
     private void SetFlags()
     {
+        if (_isClosed)
+            return;
         nint hWnd = GetHandle();
 
         uint currentStyle = User32.GetWindowLong(hWnd, User32.GWL_EXSTYLE);

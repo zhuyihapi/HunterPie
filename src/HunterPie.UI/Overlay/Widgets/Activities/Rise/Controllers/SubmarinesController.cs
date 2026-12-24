@@ -94,7 +94,8 @@ internal class SubmarinesController : IContextHandler
 
     private void UpdateBoostsData(MHRSubmarine source)
     {
-        SubmarineViewModel viewModel = _submarineViewModels[source];
+        if (!_submarineViewModels.TryGetValue(source, out SubmarineViewModel viewModel))
+            return;
 
         int totalDays = source.DaysLeft + source.DaysBoosted;
 

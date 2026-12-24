@@ -8,6 +8,7 @@ namespace HunterPie.UI.Overlay.Widgets.Wirebug;
 
 public class WirebugWidgetContextHandler : IContextHandler
 {
+    private bool _detached;
     private static readonly HashSet<int> UnavailableStages = new() {
         1, // Room
         3, // Gathering Hub
@@ -30,12 +31,14 @@ public class WirebugWidgetContextHandler : IContextHandler
 
     public void HookEvents()
     {
+        _detached = false;
         Player.OnStageUpdate += OnStageUpdate;
         Player.OnWirebugsRefresh += OnWirebugsRefresh;
     }
 
     public void UnhookEvents()
     {
+        _detached = true;
         Player.OnStageUpdate -= OnStageUpdate;
         Player.OnWirebugsRefresh -= OnWirebugsRefresh;
 
@@ -52,6 +55,8 @@ public class WirebugWidgetContextHandler : IContextHandler
     {
         _viewModel.UIThread.BeginInvoke(() =>
         {
+            if (_detached)
+                return;
             foreach (WirebugViewModel vm in _viewModel.Elements)
                 if (vm is WirebugContextHandler model)
                     model.UnhookEvents();

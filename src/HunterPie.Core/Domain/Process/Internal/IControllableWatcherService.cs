@@ -1,8 +1,10 @@
 ﻿using HunterPie.Core.Domain.Process.Service;
+using System;
+using System.Threading.Tasks;
 
 namespace HunterPie.Core.Domain.Process.Internal;
 
-public interface IControllableWatcherService : IProcessWatcherService
+public interface IControllableWatcherService : IProcessWatcherService, IAsyncDisposable
 {
-    public void Start();
+    void Start(Func<Task> sessionCompletion);
 }

@@ -6,6 +6,7 @@ using HunterPie.Core.Domain.Process.Exceptions;
 using HunterPie.Core.Domain.Process.Internal;
 using HunterPie.Core.Domain.Process.Service;
 using HunterPie.Core.Extensions;
+using HunterPie.Core.Utils;
 using HunterPie.Core.Observability.Logging;
 using HunterPie.Platforms.Windows.Api.Kernel;
 using HunterPie.Platforms.Windows.Memory;
@@ -13,12 +14,13 @@ using SystemProcess = System.Diagnostics.Process;
 
 namespace HunterPie.Platforms.Windows.Process;
 
-internal class WindowsProcessWatcher(IProcessAttachStrategy[] strategies) : IControllableWatcherService, IEventDispatcher, IDisposable
+internal class WindowsProcessWatcher(IProcessAttachStrategy[] strategies) : IControllableWatcherService, IEventDispatcher
 {
     private readonly ILogger _logger = LoggerFactory.Create();
 
-    private int _isWatching;
-    private Timer? _timer;
+    private readonly PeriodicTimer _timer = new(TimeSpan.FromMilliseconds(150));
+    private Task? _worker;
+    private volatile bool _stopping;
     private readonly IProcessAttachStrategy[] _strategies = strategies;
     private readonly HashSet<string> _failedProcesses = new();
 
@@ -49,77 +51,79 @@ internal class WindowsProcessWatcher(IProcessAttachStrategy[] strategies) : ICon
     public event EventHandler<ProcessEventArgs>? ProcessStart;
     public event EventHandler<EventArgs>? ProcessExit;
 
-    public void Start()
+    public void Start(Func<Task> sessionCompletion)
     {
-        foreach (IProcessAttachStrategy strategy in _strategies)
-        {
-            _logger.Info($"Waiting for process '{strategy.Name}' to start...");
-            strategy.SetStatus(ProcessStatus.Waiting);
-        }
-
-        _timer = new Timer(
-            callback: Watch,
-            state: null,
-            dueTime: TimeSpan.Zero,
-            period: TimeSpan.FromMilliseconds(150)
-        );
-    }
-
-    private async void Watch(object? _)
-    {
-        if (Interlocked.Exchange(ref _isWatching, 1) == 1)
+        if (_stopping || _worker != null)
             return;
 
+        _worker = Task.Run(() => WatchAsync(sessionCompletion));
+    }
+
+    private async Task WatchAsync(Func<Task> sessionCompletion)
+    {
         try
         {
-            if (CurrentProcess?.SystemProcess is { HasExited: true })
+            foreach (IProcessAttachStrategy strategy in _strategies)
+                strategy.SetStatus(ProcessStatus.Waiting);
+
+            while (await _timer.WaitForNextTickAsync())
             {
-                CurrentProcess = null;
-                return;
+                if (CurrentProcess is { } current)
+                {
+                    if (current.SystemProcess.HasExited)
+                    {
+                        CurrentProcess = null;
+                        // Consumers borrow the process until their last scan completes.
+                        using (current)
+                            await sessionCompletion();
+                        continue;
+                    }
+
+                    foreach (IProcessAttachStrategy strategy in _strategies)
+                        if (strategy.Status != ProcessStatus.Hooked && strategy.Status != ProcessStatus.Paused)
+                            strategy.SetStatus(ProcessStatus.Paused);
+
+                    await _logger.CatchAndLogAsync(current.UpdateAsync);
+                    continue;
+                }
+
+                // Only one strategy can own the process handle and address map.
+                foreach (IProcessAttachStrategy strategy in _strategies)
+                {
+                    if (_stopping || CurrentProcess != null)
+                        break;
+                    if (!_failedProcesses.Contains(strategy.Name))
+                        FindAndAttach(strategy);
+                }
             }
-
-            if (CurrentProcess is { } current)
-            {
-                _strategies
-                    .Where(it => it.Status != ProcessStatus.Hooked && it.Status != ProcessStatus.Paused)
-                    .ForEach(it => it.SetStatus(ProcessStatus.Paused));
-
-                await current.UpdateAsync();
-                return;
-            }
-
-            Task[] tasks = _strategies
-                .Where(strategy => !_failedProcesses.Contains(strategy.Name))
-                .Select(strategy =>
-                    Task.Run(() => FindAndAttach(strategy))
-                ).ToArray();
-
-            Task.WaitAll(tasks);
         }
         finally
         {
-            Interlocked.Exchange(ref _isWatching, 0);
+            if (CurrentProcess is { } current)
+            {
+                CurrentProcess = null;
+                using (current)
+                    await sessionCompletion();
+            }
         }
     }
 
-    public void Dispose()
+    public ValueTask DisposeAsync()
     {
-        _timer?.Dispose();
+        _stopping = true;
+        _timer.Dispose();
+        return new ValueTask(_worker ?? Task.CompletedTask);
     }
 
     private void FindAndAttach(IProcessAttachStrategy strategy)
     {
         strategy.SetStatus(ProcessStatus.Waiting);
 
-        SystemProcess? process = SystemProcess.GetProcessesByName(strategy.Name)
-            .FirstOrDefault(it => !string.IsNullOrEmpty(it.MainWindowTitle));
-
-        if (process is not { })
-            return;
-
+        SystemProcess[] candidates = SystemProcess.GetProcessesByName(strategy.Name);
         try
         {
-            if (!strategy.CanAttach(process))
+            SystemProcess? process = candidates.FirstOrDefault(it => !string.IsNullOrEmpty(it.MainWindowTitle));
+            if (process == null || !strategy.CanAttach(process) || _stopping)
                 return;
 
             CurrentProcess = AttachToGame(strategy, process);
@@ -139,8 +143,14 @@ internal class WindowsProcessWatcher(IProcessAttachStrategy[] strategies) : ICon
             _logger.Error($"Error details: {err}");
         }
 
+        finally
+        {
+            foreach (SystemProcess candidate in candidates)
+                if (candidate != CurrentProcess?.SystemProcess)
+                    candidate.Dispose();
+        }
+
         _failedProcesses.Add(strategy.Name);
-        process.Dispose();
     }
 
     private static WindowsGameProcess AttachToGame(
@@ -159,17 +169,25 @@ internal class WindowsProcessWatcher(IProcessAttachStrategy[] strategies) : ICon
         if (handle == IntPtr.Zero)
             throw new UnauthorizedAccessException("Failed to attach to process, missing permissions");
 
-        strategy.SetStatus(ProcessStatus.Hooked);
-
-        AddressMap.Add("BASE", process.MainModule.BaseAddress);
-
-        return new WindowsGameProcess
+        try
         {
-            SystemProcess = process,
-            Handle = handle,
-            Name = strategy.Name,
-            Type = strategy.Game,
-            Memory = new WindowsMemory(handle)
-        };
+            strategy.SetStatus(ProcessStatus.Hooked);
+
+            AddressMap.Add("BASE", process.MainModule.BaseAddress);
+
+            return new WindowsGameProcess
+            {
+                SystemProcess = process,
+                Handle = handle,
+                Name = strategy.Name,
+                Type = strategy.Game,
+                Memory = new WindowsMemory(handle)
+            };
+        }
+        catch
+        {
+            Kernel32.CloseHandle(handle);
+            throw;
+        }
     }
 }

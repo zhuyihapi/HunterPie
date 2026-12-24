@@ -107,6 +107,28 @@ public class ScanPassTests
     }
 
     [TestMethod, Timeout(5000)]
+    public async Task DrainJoinsAnInterruptedScanBeforeContextDisposal()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = new CancellationTokenSource();
+        using var service = new ScanLoop(_ => { });
+        using var source = new Source(service, () =>
+        {
+            entered.TrySetResult();
+            return release.Task;
+        });
+
+        service.Start(stop.Token);
+        await entered.Task;
+        await stop.CancelAsync();
+        Task drain = service.DrainAsync();
+        Assert.IsFalse(drain.IsCompleted);
+        release.SetResult();
+        await drain;
+    }
+
+    [TestMethod, Timeout(5000)]
     public async Task CancellationInterruptsBlockedWaveAndReconnectUsesFreshRoster()
     {
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

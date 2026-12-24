@@ -14,19 +14,34 @@ internal class HotkeyService : IHotkeyService, IDisposable
     private const int WM_HOTKEY = 0x0312;
     private readonly ILogger _logger = LoggerFactory.Create();
     private readonly Dictionary<int, Action> _hotkeys = new();
-    private readonly Random _random = new();
+    private readonly HashSet<int> _pendingRemoval = new();
+    private readonly Func<nint, int, int, int, bool> _register;
+    private readonly Func<nint, int, bool> _unregister;
+    private int _nextId;
     private HwndSource? _source;
+    private nint _handle;
+    private bool _disposed;
+
+    public HotkeyService() : this(0, User32.RegisterHotKey, User32.UnregisterHotKey) { }
+
+    internal HotkeyService(nint handle, Func<nint, int, int, int, bool> register, Func<nint, int, bool> unregister)
+    {
+        _handle = handle;
+        _register = register;
+        _unregister = unregister;
+    }
 
     internal void Setup(HwndSource source)
     {
+        if (_source != null || _disposed)
+            return;
+        _handle = source.Handle;
         source.AddHook(HwndHook);
         _source = source;
     }
 
     public int Register(string hotkey, Action callback)
     {
-        int id = _random.Next();
-
         if (ParseHotkeyFrom(hotkey) is not { } combination)
         {
             _logger.Error($"{hotkey} is not a valid hotkey");
@@ -36,53 +51,64 @@ internal class HotkeyService : IHotkeyService, IDisposable
         if (combination is (0, 0))
             return 0;
 
-        bool success = User32.RegisterHotKey(
-            hWnd: _source!.Handle,
-            id: id,
-            fsModifiers: combination.Item1,
-            vlc: combination.Item2
-        );
+        if (_disposed || _handle == 0)
+            return -1;
 
-        if (success)
+        // Do not immediately reuse an ID with a queued WM_HOTKEY.
+        RetryRemovals();
+        for (int i = 0; i < 0xbfff; i++)
         {
-            _hotkeys[id] = callback;
+            int id = _nextId = _nextId % 0xbfff + 1;
+            if (_hotkeys.ContainsKey(id) || _pendingRemoval.Contains(id))
+                continue;
+
+            if (!_register(_handle, id, combination.Item1, combination.Item2))
+            {
+                _logger.Error($"Failed to register hotkey: {Marshal.GetLastWin32Error()}");
+                return -1;
+            }
+            _hotkeys.Add(id, callback);
             return id;
         }
-
-        _logger.Error($"Failed to register hotkey: {Marshal.GetLastWin32Error()}");
         return -1;
     }
 
     public void Unregister(int id)
     {
-        if (_hotkeys.ContainsKey(id))
+        if (_hotkeys.Remove(id))
+            Release(id);
+    }
+
+    private void Release(int id)
+    {
+        if (_unregister(_handle, id))
+            _pendingRemoval.Remove(id);
+        else
         {
-            _logger.Error($"Failed to unregister hotkey with id: {id}");
-            return;
+            _pendingRemoval.Add(id);
+            _logger.Error($"Failed to unregister hotkey: {Marshal.GetLastWin32Error()}");
         }
+    }
 
-        bool success = User32.UnregisterHotKey(_source!.Handle, id);
+    private void RetryRemovals()
+    {
+        foreach (int id in _pendingRemoval.ToArray())
+            Release(id);
+    }
 
-        if (success)
-        {
-            _hotkeys.Remove(id);
-            return;
-        }
+    internal bool Dispatch(int id)
+    {
+        if (_disposed || !_hotkeys.TryGetValue(id, out Action? callback))
+            return false;
 
-        _logger.Error($"Failed to unregister hotkey: {Marshal.GetLastWin32Error()}");
+        callback();
+        return true;
     }
 
     private nint HwndHook(nint _, int message, nint wParam, nint __, ref bool handled)
     {
-        if (message != WM_HOTKEY)
-            return IntPtr.Zero;
-
-        int hotkeyId = (int)wParam;
-        if (!_hotkeys.TryGetValue(hotkeyId, out Action? callback))
-            return IntPtr.Zero;
-
-        callback();
-        handled = true;
+        if (message == WM_HOTKEY && Dispatch((int)wParam))
+            handled = true;
         return IntPtr.Zero;
     }
 
@@ -121,7 +147,7 @@ internal class HotkeyService : IHotkeyService, IDisposable
 
             }
 
-        return (modifier, actualKey);
+        return actualKey == 0 ? null : (modifier, actualKey);
     }
 
     private static string CheckAndConvert(string key)
@@ -132,7 +158,14 @@ internal class HotkeyService : IHotkeyService, IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+            return;
+        _disposed = true;
+        foreach (int id in _hotkeys.Keys.ToArray())
+            Unregister(id);
+        RetryRemovals();
         _source?.RemoveHook(HwndHook);
-        _source?.Dispose();
+        _source = null;
+        _handle = 0;
     }
 }

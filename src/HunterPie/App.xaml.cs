@@ -5,6 +5,7 @@ using HunterPie.Core.Observability.Logging;
 using HunterPie.DI;
 using HunterPie.Features.Debug.Mocks;
 using HunterPie.Internal;
+using HunterPie.Internal.Initializers;
 using HunterPie.Internal.Tray;
 using HunterPie.Platforms;
 using HunterPie.UI.Main.Views;
@@ -14,6 +15,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Markup;
@@ -30,6 +32,8 @@ public partial class App : Application
 {
     private readonly ILogger _logger = LoggerFactory.Create();
     private static bool _restartRequested;
+    internal static bool ReadyToClose { get; private set; }
+    internal static bool IsClosing { get; private set; }
 
     private static MainView Window => DependencyContainer.Get<MainView>();
     private static MainApplication MainApplication => DependencyContainer.Get<MainApplication>();
@@ -47,15 +51,15 @@ public partial class App : Application
         DependencyProvider.LoadModules();
         await InitializerManager.InitializeAsync();
 
-        ShutdownMode = ShutdownMode.OnMainWindowClose;
-
-        CheckIfHunterPiePathIsSafe();
+        if (!CheckIfHunterPiePathIsSafe())
+            return;
         SetupLanguage();
         SetupFrameRate();
         SetupRenderingMode();
-        InitializeMainView();
-
         InitializerManager.InitializeGUI();
+        await InitializeMainView();
+        if (IsClosing)
+            return;
 
         DependencyContainer.Get<WidgetMocksProvider>()
             .MockEnabled();
@@ -63,11 +67,38 @@ public partial class App : Application
         SetUiThreadPriority();
     }
 
+    // WPF OnExit is synchronous and runs after window destruction. Drain
+    // sessions before Shutdown so the dispatcher and HWND are still usable.
+    internal static async void RequestShutdown()
+    {
+        if (IsClosing)
+            return;
+        IsClosing = true;
+        // Ensure OnClosing returns before Shutdown tries to close the window.
+        await Dispatcher.Yield();
+        try
+        {
+            await MainApplication.DisposeAsync();
+        }
+        finally
+        {
+            try
+            {
+                DependencyContainer.Get<HotkeyInitializer>().Dispose();
+            }
+            finally
+            {
+                ReadyToClose = true;
+                Current.Shutdown();
+            }
+        }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         HunterPie.UI.Diagnostics.PerformanceLog.Current.StopForExit();
         InitializerManager.Unload();
-        MainApplication.Dispose();
+        base.OnExit(e);
 
         // The new instance terminates an existing client at startup. Only
         // launch it after this instance has drained its recording.
@@ -75,12 +106,12 @@ public partial class App : Application
             Process.Start(ClientInfo.ClientFileName);
     }
 
-    private void CheckIfHunterPiePathIsSafe()
+    private bool CheckIfHunterPiePathIsSafe()
     {
         bool isSafe = VerifyHunterPiePathUseCase.Invoke();
 
         if (isSafe)
-            return;
+            return true;
 
         DialogManager.Warn(
             "Unsafe path",
@@ -88,7 +119,8 @@ public partial class App : Application
             NativeDialogButtons.Accept
         );
 
-        Shutdown();
+        RequestShutdown();
+        return false;
     }
 
     private void SetupLanguage()
@@ -121,11 +153,13 @@ public partial class App : Application
             : RenderMode.SoftwareOnly;
     }
 
-    private async void InitializeMainView()
+    private async Task InitializeMainView()
     {
         _logger.Info("Initializing HunterPie client UI");
 
         await MainApplication.Start();
+        if (IsClosing)
+            return;
         MainWindow = Window;
 
         SetupTrayIcon();
@@ -182,8 +216,7 @@ public partial class App : Application
     {
         await Window.Dispatcher.InvokeAsync(Window.Hide);
 
-        ConfigManager.SaveAll();
         _restartRequested = true;
-        Current.Shutdown();
+        RequestShutdown();
     }
 }

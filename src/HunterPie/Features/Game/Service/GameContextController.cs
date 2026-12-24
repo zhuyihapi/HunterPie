@@ -1,98 +1,169 @@
-﻿using HunterPie.Core.Architecture.Events;
+using HunterPie.Core.Architecture.Events;
 using HunterPie.Core.Client;
+using HunterPie.Core.Domain.Process.Entity;
 using HunterPie.Core.Domain.Process.Events;
 using HunterPie.Core.Domain.Process.Service;
 using HunterPie.Core.Game;
 using HunterPie.Core.Observability.Logging;
 using HunterPie.Core.Utils;
+using HunterPie.Domain.Interfaces;
 using HunterPie.Features.Overlay.Services;
 using HunterPie.Features.Overlay.Widgets;
 using HunterPie.Features.Scan.Service;
 using HunterPie.Integrations.Services;
+using HunterPie.UI.Diagnostics;
 using System;
+using System.Collections.Generic;
 using System.Threading;
-using System.Windows;
+using System.Threading.Tasks;
 using System.Windows.Threading;
 
 namespace HunterPie.Features.Game.Service;
 
-internal class GameContextController(
-    Dispatcher uiDispatcher,
-    IProcessWatcherService processWatcherService,
-    IGameContextService gameContextService,
-    IControllableScanService controllableScanService,
-    OverlayManager overlayManager,
-    WidgetInitializers widgetInitializers) : IDisposable
+internal sealed class GameContextController(
+    Dispatcher dispatcher,
+    IProcessWatcherService watcher,
+    IGameContextService contexts,
+    IControllableScanService scans,
+    OverlayManager overlay,
+    WidgetInitializers widgets,
+    IContextInitializer[] initializers) : IAsyncDisposable
 {
     private readonly ILogger _logger = LoggerFactory.Create();
+    private readonly object _gate = new();
+    private bool _subscribed;
+    private bool _disposed;
+    private TaskCompletionSource? _exit;
+    private Task _completion = Task.CompletedTask;
 
-    private bool _isDisposed;
-    private Context? _context;
-    private readonly Dispatcher _uiDispatcher = uiDispatcher;
-    private readonly IProcessWatcherService _processWatcherService = processWatcherService;
-    private readonly IGameContextService _gameContextService = gameContextService;
-    private readonly IControllableScanService _controllableScanService = controllableScanService;
-    private readonly OverlayManager _overlayManager = overlayManager;
-    private readonly WidgetInitializers _widgetInitializers = widgetInitializers;
-
-    private CancellationTokenSource? _cancellationTokenSource;
+    internal Task Completion { get { lock (_gate) return _completion; } }
+    internal Action RequestShutdown { get; init; } = App.RequestShutdown;
 
     public void Subscribe()
     {
-        _processWatcherService.ProcessStart += OnProcessStart;
-        _processWatcherService.ProcessExit += OnProcessExit;
+        lock (_gate)
+        {
+            if (_subscribed || _disposed)
+                return;
+
+            _subscribed = true;
+            watcher.ProcessStart += OnProcessStart;
+            watcher.ProcessExit += OnProcessExit;
+        }
     }
 
-    private async void OnProcessStart(object? sender, ProcessEventArgs e)
+    private void OnProcessStart(object? sender, ProcessEventArgs e)
     {
-        _cancellationTokenSource = new CancellationTokenSource();
-        _context = _gameContextService.Get(e.Game);
-        HunterPie.UI.Diagnostics.PerformanceLog.Current.SetGame(e.Game.Type, _context.Game);
-
-        _logger.Debug("Initialized game context");
-
-        await _logger.CatchAndLogAsync(async () =>
+        lock (_gate)
         {
-            await _uiDispatcher.InvokeAsync(() => _overlayManager.Setup(_context));
+            if (_disposed || _exit != null)
+                return;
 
-            await ContextInitializers.InitializeAsync(_context);
+            // Capture the predecessor and stop signal before posting to the UI.
+            // An exit may arrive before the dispatcher even begins this attach.
+            Task previous = _completion;
+            var exit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _exit = exit;
+            _completion = dispatcher.InvokeAsync(() => RunAsync(previous, e.Game, exit.Task)).Task.Unwrap();
+        }
+    }
 
-            await _uiDispatcher.InvokeAsync(() => _widgetInitializers.InitializeAsync(_context));
+    private void OnProcessExit(object? sender, EventArgs e)
+    {
+        lock (_gate)
+        {
+            if (_disposed || _exit == null)
+                return;
 
-            _controllableScanService.Start(_cancellationTokenSource.Token);
+            _exit.TrySetResult();
+            _exit = null;
+            _completion = AfterExitAsync(_completion);
+        }
+    }
+
+    private async Task AfterExitAsync(Task cleanup)
+    {
+        await cleanup.ConfigureAwait(false);
+        await dispatcher.InvokeAsync(() =>
+        {
+            lock (_gate)
+                if (!_disposed && _exit == null && ClientConfig.Config.Client.ShouldShutdownOnGameExit)
+                    RequestShutdown();
         });
     }
 
-    private async void OnProcessExit(object? sender, EventArgs e)
+    private async Task RunAsync(Task previous, IGameProcess process, Task exit)
     {
-        if (_cancellationTokenSource is { })
-            await _cancellationTokenSource.CancelAsync();
-
-        _context?.Dispose();
-
-        _context = null;
-        HunterPie.UI.Diagnostics.PerformanceLog.Current.SetGame(null);
-
-        await _uiDispatcher.InvokeAsync(_widgetInitializers.Unload);
-        await _uiDispatcher.InvokeAsync(_overlayManager.Dispose);
-
-        _logger.Info("Process has closed");
-
-        SmartEventsTracker.DisposeEvents();
-        ContextInitializers.Dispose();
-
-        if (ClientConfig.Config.Client.ShouldShutdownOnGameExit)
-            _uiDispatcher.Invoke(Application.Current.Shutdown);
-    }
-
-    public void Dispose()
-    {
-        if (_isDisposed)
+        await previous;
+        if (exit.IsCompleted)
             return;
 
-        _processWatcherService.ProcessStart += OnProcessStart;
-        _processWatcherService.ProcessExit += OnProcessExit;
-        _cancellationTokenSource?.Dispose();
-        _isDisposed = true;
+        using var cancellation = new CancellationTokenSource();
+        using var events = SmartEventsTracker.BeginScope();
+        var acquired = new Stack<IDisposable>();
+        Context? context = null;
+        try
+        {
+            context = await Task.Run(() => contexts.Get(process));
+            if (exit.IsCompleted)
+                return;
+            PerformanceLog.Current.SetGame(process.Type, context.Game);
+            overlay.Setup(context, exit);
+            foreach (IContextInitializer initializer in initializers)
+            {
+                if (exit.IsCompleted)
+                    return;
+                if (initializer is IDisposable resource)
+                    acquired.Push(resource);
+                await Task.Run(() => initializer.InitializeAsync(context));
+            }
+
+            if (exit.IsCompleted)
+                return;
+            await widgets.InitializeAsync(context, exit);
+            lock (_gate)
+            {
+                if (exit.IsCompleted)
+                    return;
+                scans.Start(cancellation.Token);
+            }
+            await exit;
+        }
+        catch (Exception error)
+        {
+            _logger.Error(error.ToString());
+        }
+        finally
+        {
+            await _logger.CatchAndLogAsync(cancellation.CancelAsync);
+            await _logger.CatchAndLogAsync(scans.DrainAsync);
+            _logger.CatchAndLog(overlay.Detach);
+            _logger.CatchAndLog(widgets.Unload);
+            _logger.CatchAndLog(overlay.Dispose);
+            while (acquired.TryPop(out IDisposable? resource))
+                _logger.CatchAndLog(resource.Dispose);
+            PerformanceLog.Current.SetGame(null);
+            if (context != null)
+                _logger.CatchAndLog(context.Dispose);
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        lock (_gate)
+        {
+            if (!_disposed)
+            {
+                _disposed = true;
+                if (_subscribed)
+                {
+                    watcher.ProcessStart -= OnProcessStart;
+                    watcher.ProcessExit -= OnProcessExit;
+                }
+                _exit?.TrySetResult();
+                _exit = null;
+            }
+            return new ValueTask(_completion);
+        }
     }
 }

@@ -41,6 +41,8 @@ public class ClassWidgetContextHandler : IContextHandler
     {
         _context.Game.Player.OnWeaponChange -= OnWeaponChange;
         _context.Game.Player.OnStageUpdate -= OnStageUpdate;
+        _weaponController?.UnhookEvents();
+        _weaponController = null;
     }
 
     private void OnWeaponChange(object? sender, WeaponChangeEventArgs e)

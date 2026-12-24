@@ -17,6 +17,7 @@ public class SmartEvent<TSource, TEventArgs> : ISmartEvent
     // TODO: Make TEventArgs : EventArgs 
 {
     private readonly ILogger _logger = LoggerFactory.Create();
+    private readonly SmartEventsTracker? _owner;
     private readonly object _sync = new();
     private EventHandler<TEventArgs>? _event;
 
@@ -29,7 +30,7 @@ public class SmartEvent<TSource, TEventArgs> : ISmartEvent
         MethodBase? method = new StackTrace().GetFrame(2)?.GetMethod();
         Name = method?.ReflectedType?.Name ?? "Unknown";
 
-        SmartEventsTracker.Track(this);
+        _owner = SmartEventsTracker.Track(this);
     }
 
     public void Hook(EventHandler<TEventArgs> handler)
@@ -87,7 +88,7 @@ public class SmartEvent<TSource, TEventArgs> : ISmartEvent
     public void Dispose()
     {
         UnhookAll();
-        SmartEventsTracker.Untrack(this);
+        SmartEventsTracker.Untrack(_owner, this);
     }
 }
 

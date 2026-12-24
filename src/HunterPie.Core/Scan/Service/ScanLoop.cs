@@ -20,6 +20,7 @@ internal class ScanLoop(Action<TimeSpan> record, Func<double>? pollingMillisecon
     // Set once on the dedicated worker. Continuations that captured the root
     // service must still register against the originating attachment.
     private readonly AsyncLocal<ScanPass?> _executing = new();
+    private Task _worker = Task.CompletedTask;
     private CancellationTokenRegistration _registration;
     private CancellationTokenSource? _active;
 
@@ -52,7 +53,7 @@ internal class ScanLoop(Action<TimeSpan> record, Func<double>? pollingMillisecon
             var pass = _pass;
             // Retire before the next attachment can register its scanners.
             _registration = cancellationToken.Register(() => Stop(source));
-            _ = Task.Factory.StartNew(() =>
+            _worker = Task.Factory.StartNew(async () =>
             {
                 try
                 {
@@ -63,8 +64,9 @@ internal class ScanLoop(Action<TimeSpan> record, Func<double>? pollingMillisecon
                 {
                     Stop(source);
                     source.Dispose();
+                    await pass.Pending.ConfigureAwait(false);
                 }
-            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
         }
     }
 
@@ -113,6 +115,23 @@ internal class ScanLoop(Action<TimeSpan> record, Func<double>? pollingMillisecon
             _pass.Retire();
             _pass = new(_pass.ElapsedTime);
             source.Cancel();
+        }
+    }
+
+    public Task DrainAsync()
+    {
+        lock (_gate)
+        {
+            // A failed constructor can register scanners before Start.
+            _registration.Unregister();
+            if (_active != null)
+                Stop(_active);
+            else
+            {
+                _pass.Retire();
+                _pass = new(_pass.ElapsedTime);
+            }
+            return _worker;
         }
     }
 

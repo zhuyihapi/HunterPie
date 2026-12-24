@@ -55,6 +55,8 @@ internal class MHWildsActivitiesController : IContextHandler
     public void UnhookEvents()
     {
         _context.Game.Player.OnStageUpdate -= OnStageUpdate;
+        _context.Game.Player.OnVillageEnter -= OnStageUpdate;
+        _context.Game.Player.OnVillageLeave -= OnStageUpdate;
 
         foreach (IContextHandler handler in _contextHandlers)
             handler.UnhookEvents();

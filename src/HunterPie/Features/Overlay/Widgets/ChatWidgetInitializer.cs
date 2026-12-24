@@ -41,8 +41,8 @@ internal class ChatWidgetInitializer(IOverlay overlay) : IWidgetInitializer
 
     public void Unload()
     {
-        _overlay.Unregister(_view);
-        _handler?.UnhookEvents();
+        WidgetInitializers.Release(_overlay, _handler, _view);
         _handler = null;
+        _view = null;
     }
 }
