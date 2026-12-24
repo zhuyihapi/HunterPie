@@ -149,7 +149,15 @@ public sealed class PerformanceLog : Bindable
 
     public void RecordFrame(TimeSpan time) => _session?.Counters.RecordFrame(time);
 
-    public void RecordScan(TimeSpan elapsed) => _session?.Scan(elapsed.TotalMilliseconds);
+    // The writer keeps its session until Finish, after recording sources detach.
+    internal GapTrace? GapTiming => IsRecording ? _session?.Counters.Trace : null;
+
+    public void RecordScan(TimeSpan elapsed)
+    {
+        var session = _session;
+        session?.Counters.Trace?.Scan();
+        session?.Scan(elapsed.TotalMilliseconds);
+    }
     public void RecordSettings(TimeSpan elapsed, bool cached) => _session?.Settings(elapsed.TotalMilliseconds, cached);
 
     // Only the dispatcher changes ownership. While draining, keep the session
@@ -724,7 +732,7 @@ public sealed class PerformanceLog : Bindable
             // RecordingStore creates a file only on the first header write.
             using var events = store.Open(Path.ChangeExtension(path, "events.csv"));
             bool eventHeader = false;
-            writer.WriteLine("utc,game,render_mode,wpf_tier,interval_ms,cpu_pct,working_set_mib,private_mib,allocated_mib,gc_pause_ms,ui_delay_max_ms,scan_count,scan_avg_ms,scan_max_ms,settings_hits,settings_misses,settings_max_ms,monster_count,party_size," + PerformanceCounters.Columns + ",coalesced_ticks");
+            writer.WriteLine("utc,game,render_mode,wpf_tier,interval_ms,cpu_pct,working_set_mib,private_mib,allocated_mib,gc_pause_ms,ui_delay_max_ms,scan_count,scan_avg_ms,scan_max_ms,settings_hits,settings_misses,settings_max_ms,monster_count,party_size," + Counters.Columns + ",coalesced_ticks");
             details.WriteLine(ScanCsv.Compact);
             writer.Flush();
             Sample start = _start;

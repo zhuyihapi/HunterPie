@@ -499,6 +499,7 @@ public class DamageMeterControllerV2 : IContextHandler
         }
 
         _viewModel.MaxPlotValue = maxAxisY;
+        HunterPie.UI.Diagnostics.PerformanceLog.Current.GapTiming?.Series();
     }
 
     private void CalculatePetsDamage()

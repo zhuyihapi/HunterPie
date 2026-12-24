@@ -1,4 +1,5 @@
 using HunterPie.UI.Diagnostics;
+using HunterPie.UI.Overlay.Views;
 using HunterPie.UI.Overlay.Widgets.Damage.Controllers;
 using HunterPie.UI.Overlay.Widgets.Monster;
 using Gauge = HunterPie.UI.Controls.Progress.Gauge;
@@ -15,11 +16,49 @@ using System.Windows.Threading;
 
 internal static partial class Program
 {
+    private static void CheckLayoutSubscription(WidgetView widget, PerformanceLog log, WriteGate gate, Func<int> layouts)
+    {
+        void CheckLayout(bool subscribed, string phase)
+        {
+            int before = layouts();
+            widget.InvalidateArrange();
+            widget.UpdateLayout();
+            Check(widget.IsVisible && (layouts() > before) == subscribed, phase);
+        }
+
+        string previous = Environment.GetEnvironmentVariable("HUNTERPIE_GAP_TRACE");
+        string idle = log.Status;
+        try
+        {
+            Environment.SetEnvironmentVariable("HUNTERPIE_GAP_TRACE", "1");
+            StartRecording(log);
+            CheckLayout(true, "visible widget traces layout");
+            Task drain = log.Stop();
+            Until(() => gate.Entered, "final recording write held");
+            Check(!drain.IsCompleted, "writer still draining");
+            CheckLayout(false, "visible widget detaches during drain");
+            gate.Release();
+            Until(() => log.Status == idle, "recording finished");
+            CheckLayout(false, "visible widget stays detached after finish");
+            StartRecording(log);
+            CheckLayout(true, "visible widget traces layout again after restart");
+        }
+        finally
+        {
+            gate.Release();
+            Environment.SetEnvironmentVariable("HUNTERPIE_GAP_TRACE", previous);
+            log.Stop().WaitAsync(Watchdog).GetAwaiter().GetResult();
+        }
+    }
+
     private static void CheckTopmost(HunterPie.UI.Overlay.Widgets.Monster.ViewModels.MonstersViewModel model)
     {
         var context = new HunterPie.UI.Overlay.ViewModels.WidgetContext(model, new(), new(),
             GameStub.Create<HunterPie.UI.Overlay.Service.IOverlayState>(_ => false));
-        var widget = new HunterPie.UI.Overlay.Views.WidgetView { ShowActivated = false };
+        using var gate = new WriteGate();
+        var log = new PerformanceLog(open: file => new TestWriter(file, gate.Block));
+        int layouts = 0;
+        var widget = new WidgetView(log, (_, _) => layouts++) { ShowActivated = false };
         widget.PART_Content.ClearValue(System.Windows.Controls.ContentControl.ContentTemplateProperty);
         widget.DataContext = context;
         var timer = (DispatcherTimer)widget.GetType().GetField("_topmost",
@@ -29,6 +68,7 @@ internal static partial class Program
             widget.Show();
             Pump(40);
             Check(timer.IsEnabled && context.RenderTime == 0, "topmost maintenance independent of diagnostics");
+            CheckLayoutSubscription(widget, log, gate, () => layouts);
             context.DevelopmentSettings.IsRenderTimeEnabled.Value = true;
             Until(() => context.RenderTime > 0, "frame metrics resume on demand");
             widget.Hide();

@@ -24,3 +24,53 @@ Only uncoalesced 900–1100 ms intervals with recorded frames enter the HUD deno
 Separately check damage totals, break resets, severing, status expiry, spawn, despawn, reconnect and HUD responsiveness. Edit one widget configuration at a time, verify no more than three writes per second and compare the persisted final value after clean exit. The summary counts process-wide writes, so concurrent edits cannot verify a per-file limit. Smoke-test World and Rise for the earlier shared read change. Consider background cadence experiments only after matched captures show a remaining need. Keep active combat, multi-target hits and damage events at full cadence.
 
 Raw recordings stay local. Share reviewed aggregate results with relative windows and anonymous run labels only.
+
+## Four-member HUD investigation (#81)
+
+Use `python Scripts/wilds_windows.py four A.csv B.csv C.csv` for the longest
+continuous four-member, two-monster span per run. Record steady combat separately
+from first show, stage changes and reconnect. Match the settings above. Keep
+the 15-minute eight-member stress route separate. The script cannot infer combat
+from party size. Reject runs that mix phases before comparing builds.
+
+The sorted pairs in `overlay_max_ms_counts` give each maximum in milliseconds
+and its frequency. Percentiles use nearest rank over eligible one-second windows.
+Check both <1% strictly above 100 ms and p99 <=90 ms, together with CPU <1.8%,
+mean scan <2.5 ms, pause <5 ms/s and the #5 allocation gates. Empty samples
+have null percentiles. These are WPF rendering-time intervals, not game frames.
+
+For a separate diagnostic run, set `$env:HUNTERPIE_GAP_TRACE = '1'` before
+starting HunterPie and turn on Debug recording. Remove the variable before
+launching ordinary runs. On builds with **Profile allocations when Debug starts**
+(#83), clear it **before** starting Debug for both trace and ordinary comparisons.
+Keep allocation profiling off throughout. Ending a profile leaves allocation
+files behind and the four-member analysis rejects the entire session. Start a
+fresh recording with the checkbox cleared if profiling started. Each summary adds
+one snapshot for the longest monotonic callback interval (`callback_max_ms`).
+The other six fields are milliseconds from the same recording-local stopwatch
+origin. Subtract the gap from `callback_end_ms` to locate its start. Compare
+the latest completed scan, Input probe enqueue/start, WPF LayoutUpdated and
+damage series calculation at that callback. A missing marker is -1. Ignore
+all markers when the gap is zero. A pending probe is reused across scans,
+so its enqueue can precede the latest scan. This adds at most one outstanding
+probe beyond the ordinary once-per-summary probe. Events between snapshots
+can be overwritten. LayoutUpdated is dispatcher-wide and series calculation
+precedes painting. Neither measures GPU completion. Compare independent game
+and overlay presentation captures with a game-only control where available.
+Keep raw traces local.
+
+### Evidence so far
+
+The profiled febbcbbc four-member span from #81 has 489 eligible windows.
+42 exceeded 100 ms, 17 with zero recorded GC pause. The p50, p90, p95, p99
+and maximum were 49.16, 99.16, 116.95, 167.52 and 196.63 ms. This mixed-mode
+observation is excluded from ordinary build comparisons.
+
+Three short Debug HUD replays with eight synthetic streams alternated chart
+order. Worst callback gaps in ms were 25.51/20.64/27.16 with the chart hidden
+and 23.84/27.67/23.94 shown. Allocations rose from 7.13–7.72 to 20.65–21.11
+MiB/s. All streams retained totals and history. No long gap reproduced.
+This fixture forces chart updates and does not simulate a multiplayer hunt.
+The full meter visibility matrix, expanded bars, sustained live comparisons,
+presentation timing and reconnect under load remain unverified. No rendering
+change or performance gain is claimed.
