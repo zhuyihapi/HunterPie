@@ -42,8 +42,14 @@ public partial class MainView : Window
         vm.IsVisible = false;
     }
 
-    protected override async void OnClosing(CancelEventArgs e)
+    protected override void OnClosing(CancelEventArgs e)
     {
+        if (App.ReadyToClose)
+            return;
+
+        e.Cancel = true;
+        if (App.IsClosing)
+            return;
         if (!ClientConfig.Config.Client.EnableSeamlessShutdown)
         {
             LocalizationData confirmationTitle = _localizationRepository.FindBy("//Strings/Client/Dialogs/Dialog[@Id='CONFIRMATION_TITLE_STRING']");
@@ -56,13 +62,11 @@ public partial class MainView : Window
             );
 
             if (result != NativeDialogResult.Accept)
-            {
-                e.Cancel = true;
                 return;
-            }
         }
 
-        await Dispatcher.InvokeAsync(Hide);
+        Hide();
+        App.RequestShutdown();
     }
 
     private void OnKeyDown(object sender, KeyEventArgs e)

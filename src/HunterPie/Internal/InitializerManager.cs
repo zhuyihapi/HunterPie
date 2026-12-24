@@ -108,7 +108,8 @@ internal class InitializerManager
         }
 
         foreach (Type initializerType in UiInitializers)
-            if (DependencyContainer.Get(initializerType) is IDisposable disposable)
+            if (initializerType != typeof(HotkeyInitializer) &&
+                DependencyContainer.Get(initializerType) is IDisposable disposable)
                 disposable.Dispose();
     }
 }

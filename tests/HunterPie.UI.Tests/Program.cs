@@ -125,6 +125,7 @@ internal static partial class Program
             CheckMonsterSelection();
             return;
         }
+        CheckGameSessions();
         CheckLocalToast();
         CheckOverlay();
         CheckHudTiming();

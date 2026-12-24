@@ -34,5 +34,14 @@ internal class WindowsGameProcess : IGameProcess, IDisposable
         );
     }
 
-    public void Dispose() => SystemProcess.Dispose();
+    private bool _disposed;
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        Api.Kernel.Kernel32.CloseHandle(Handle);
+        SystemProcess.Dispose();
+    }
 }

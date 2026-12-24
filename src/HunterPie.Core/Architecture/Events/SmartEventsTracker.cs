@@ -1,49 +1,67 @@
-﻿using HunterPie.Core.Observability.Logging;
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace HunterPie.Core.Architecture.Events;
 
-public class SmartEventsTracker
+// Context construction, its initializers and the scan worker inherit the same
+// execution context. Events created elsewhere belong to their own publishers.
+public sealed class SmartEventsTracker : IDisposable
 {
-    private static readonly ILogger Logger = LoggerFactory.Create();
+    private static readonly AsyncLocal<SmartEventsTracker?> Current = new();
+    // The debug view may enumerate events, but must not keep publishers alive.
+    private static readonly ConditionalWeakTable<ISmartEvent, object> Index = new();
+    public static SmartEventsTracker Instance { get; } = new();
+    public ISmartEvent[] TrackedEvents => Index.Select(entry => entry.Key).ToArray();
 
-    public static SmartEventsTracker Instance => field ??= new SmartEventsTracker();
+    private SmartEventsTracker() { }
 
-    public readonly HashSet<ISmartEvent> TrackedEvents = new();
+    private readonly SmartEventsTracker? _parent = Current.Value;
+    private readonly HashSet<ISmartEvent> _events = new();
+    private bool _disposed;
 
-    public static void Track(ISmartEvent smartEvent)
+    internal static IDisposable BeginScope() => Current.Value = new SmartEventsTracker();
+
+    internal static SmartEventsTracker? Track(ISmartEvent item)
     {
-        lock (Instance.TrackedEvents)
-            Instance.TrackedEvents.Add(smartEvent);
-    }
+        Index.Add(item, item);
+        SmartEventsTracker? owner = Current.Value;
+        if (owner == null)
+            return null;
 
-    public static void Untrack(ISmartEvent smartEvent)
-    {
-        lock (Instance.TrackedEvents)
-            Instance.TrackedEvents.Remove(smartEvent);
-    }
-
-    public static int CountReferences() => Instance.TrackedEvents.Sum(se => se.References.Count);
-
-    public static int ActiveEvents() => Instance.TrackedEvents.Count;
-
-    public static void DisposeEvents()
-    {
-        foreach (ISmartEvent @event in Instance.TrackedEvents.ToArray())
+        lock (owner._events)
         {
-            if (@event.References.Any())
-                @event.References.ToList()
-                    .ForEach(reference =>
-                        Logger.Warning(
-                        $"Detected dangling event reference at {reference.DeclaringType?.FullName ?? "unknown"}::{reference.Name}"
-                        )
-                    );
-
-            @event.Dispose();
+            if (owner._disposed)
+                return null;
+            owner._events.Add(item);
+            return owner;
         }
+    }
 
-        lock (Instance.TrackedEvents)
-            Instance.TrackedEvents.Clear();
+    internal static void Untrack(SmartEventsTracker? owner, ISmartEvent item)
+    {
+        Index.Remove(item);
+        if (owner == null)
+            return;
+        lock (owner._events)
+            owner._events.Remove(item);
+    }
+
+    public void Dispose()
+    {
+        ISmartEvent[] events;
+        lock (_events)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            events = [.. _events];
+            _events.Clear();
+        }
+        Current.Value = _parent;
+        foreach (ISmartEvent item in events)
+            item.Dispose();
     }
 }
