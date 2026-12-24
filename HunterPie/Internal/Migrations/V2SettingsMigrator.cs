@@ -28,7 +28,6 @@ internal class V2SettingsMigrator : ISettingsMigrator
                 Client = config.Client,
                 Rise = new()
                 {
-                    RichPresence = config.RichPresence,
                     Overlay = config.Overlay,
                 },
                 Overlay = overlayClientConfig,

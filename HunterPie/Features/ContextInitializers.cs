@@ -2,7 +2,6 @@
 using HunterPie.Core.Game;
 using HunterPie.DI;
 using HunterPie.Domain.Interfaces;
-using HunterPie.Features.Backup.Services;
 using HunterPie.Features.Statistics.Services;
 using HunterPie.Game.Rise;
 using HunterPie.Game.World;
@@ -21,7 +20,6 @@ internal static class ContextInitializers
     {
         typeof(MHWContextInitializer),
         typeof(MHRContextInitializer),
-        typeof(GameSaveBackupService),
         typeof(QuestTrackerService)
     };
 

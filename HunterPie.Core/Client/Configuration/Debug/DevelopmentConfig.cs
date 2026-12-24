@@ -64,11 +64,6 @@ public class DevelopmentConfig : ISettings
     public Observable<bool> MockClockWidget { get; set; } = false;
     #endregion
 
-    #region Development Settings
-    [ConfigurationProperty("DEV_POOGIE_API_HOST_STRING", group: CommonConfigurationGroups.DEVELOPMENT)]
-    public Observable<string> PoogieApiHost { get; set; } = "";
-    #endregion
-
     #region Logging Settings
     [ConfigurationProperty("DEV_LOG_LEVEL", group: CommonConfigurationGroups.LOGGING)]
     public Observable<LogLevel> ClientLogLevel { get; set; } = LogLevel.Info;

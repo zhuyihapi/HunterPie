@@ -1,4 +1,3 @@
-﻿using HunterPie.Core.Analytics;
 using HunterPie.Core.Observability.Logging;
 using HunterPie.Domain.Interfaces;
 using System;

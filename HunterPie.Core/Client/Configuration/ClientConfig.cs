@@ -19,10 +19,6 @@ namespace HunterPie.Core.Client.Configuration;
     group: CommonConfigurationGroups.CLIENT)]
 public class ClientConfig : ISettings
 {
-    // Preserve existing configuration values without exposing unavailable online settings.
-    public Observable<bool> EnableAutoUpdate { get; set; } = false;
-    public Observable<bool> EnableAutoUpdateConfirmation { get; set; } = true;
-    public Secret SupporterSecretToken { get; set; } = new();
 
     #region General Settings
     [ConfigurationProperty("LANGUAGE_STRING", requiresRestart: true, group: CommonConfigurationGroups.GENERAL)]
