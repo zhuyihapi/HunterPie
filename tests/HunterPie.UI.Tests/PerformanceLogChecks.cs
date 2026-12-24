@@ -227,6 +227,7 @@ internal static partial class Program
         string path = StartRecording(log);
         Task recording = log.Completion;
         log.Profile(true);
+        Check(log.ProfileAction == "Renew (30:00 left)", "initial profiling countdown");
         var first = Sources(log).Listener;
         Check(Listening(first) && Scannable.MeasureAllocations, "active allocation source");
         Measurements(new("Measured", TimeSpan.Zero, 0, false, false));
@@ -243,10 +244,10 @@ internal static partial class Program
             return reader.ReadLine() != null && reader.ReadLine() != null;
         }, "summary during capture");
         quest = GameStub.Create<IQuest>(_ => 2);
-        clock.Advance(TimeSpan.FromSeconds(539));
+        clock.Advance(TimeSpan.FromMinutes(29) - TimeSpan.FromSeconds(1));
         Until(() => !log.IsProfiling, "expired display");
         Check(!Listening(first) && !Scannable.MeasureAllocations && log.IsRecording &&
-            log.Elapsed == "00:19:00", "expiry ends only profiling");
+            log.Elapsed == "00:39:00", "expiry ends only profiling");
         Measurements(new("Ordinary", TimeSpan.Zero, null, false, false));
         log.Profile(true);
         var second = Sources(log).Listener;
@@ -267,14 +268,14 @@ internal static partial class Program
         {
             "1970-01-01T00:00:00.0000000Z,MonsterHunterRise,start,,",
             "1970-01-01T00:09:00.0000000Z,MonsterHunterRise,renew,,",
-            "1970-01-01T00:19:00.0000000Z,MonsterHunterRise,expired,,"
+            "1970-01-01T00:39:00.0000000Z,MonsterHunterRise,expired,,"
         }) && Events(2).Last().Contains(",disable,") && Events(3).Last().Contains(",stop,"),
             "distinct windows and UTC boundaries across quest change");
         var scans = File.ReadAllLines(Path.ChangeExtension(path, "scans.csv"));
         Check(scans[1].EndsWith(",0,1") && scans[2].EndsWith(",,0"), "measured zero versus disabled");
         var summary = File.ReadAllLines(path);
         Check(summary.Length == 3 && summary[1].Split(',')[4] == "601000.0" &&
-            summary[2].Split(',')[4] == "541000.0" &&
+            summary[2].Split(',')[4] == "1741000.0" &&
             summary[1].Split(',')[17] == "1" && summary[2].Split(',')[17] == "2", "continuous summary intervals");
     }
 

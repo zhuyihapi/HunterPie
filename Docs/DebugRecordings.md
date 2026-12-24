@@ -2,7 +2,7 @@
 
 Debug is off by default. In Settings, select **Debug** to record and **Logs** to open the local `PerformanceLogs` folder. **Stop** detaches the recording sources immediately. While the last interval is being saved, selecting **Debug** queues one restart. **Cancel restart** withdraws it.
 
-While recording, Settings shows elapsed time and the output folder. Select **Profile allocations** for a 10-minute capture. **Renew** resets the countdown to 10 minutes in the same window. **End profile** or expiry detaches the listener and keeps Debug running. Starting again creates a new numbered file. Changing quests preserves the recording and countdown. **Stop** ends both. Profiling never starts automatically, including after a restart.
+While recording, Settings shows elapsed time and the output folder. Select **Profile allocations** for a 30-minute capture. **Renew** resets the countdown to 30 minutes in the same window. **End profile** or expiry detaches the listener and keeps Debug running. Starting again creates a new numbered file. Changing quests preserves the recording and countdown. **Stop** ends both. Profiling never starts automatically, including after a restart.
 
 When Wilds uses damage history, Stop queues aggregate `Wilds history` lines for the local application log (Info level). Delivery is best effort. Only the latest waiting batch is retained while a batch is being written. Logging failures or application exit can drop summaries without affecting recording files. Local and remote slots count only player fallbacks. NPC slots count direct reads in candidate order. A separate count covers rejected NPCs skipped before reading history. No member names or addresses are recorded in these totals.
 

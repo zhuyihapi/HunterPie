@@ -15,7 +15,7 @@ namespace HunterPie.UI.Diagnostics;
 internal sealed class AllocationCapture(TimeProvider clock, Func<string> game,
     string path, Func<string, TextWriter> open, Action<string> report)
 {
-    private static readonly TimeSpan Duration = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan Duration = TimeSpan.FromMinutes(30);
     private readonly object _gate = new();
     private readonly List<Task<IOException?>> _writers = new();
     private AllocationSampler? _sampler;
