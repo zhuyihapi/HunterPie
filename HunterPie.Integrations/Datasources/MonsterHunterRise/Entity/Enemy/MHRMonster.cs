@@ -2,7 +2,7 @@
 using HunterPie.Core.Client.Configuration.Enums;
 using HunterPie.Core.Client.Localization;
 using HunterPie.Core.Domain;
-using HunterPie.Core.Domain.DTO;
+using HunterPie.Core.Domain.Memory;
 using HunterPie.Core.Domain.Process.Entity;
 using HunterPie.Core.Extensions;
 using HunterPie.Core.Game.Data.Definitions;
@@ -222,29 +222,33 @@ public sealed class MHRMonster : CommonMonster
     }
 
     [ScannableMethod]
-    internal async Task GetMonsterHealthData()
+    internal Task GetMonsterHealthData() => ReadHealthAsync(Memory,
+        AddressMap.Get<int[]>("MONSTER_HEALTH_COMPONENT_OFFSETS"),
+        AddressMap.Get<int[]>("MONSTER_HEALTH_COMPONENT_ENCODED_OFFSETS"));
+
+    internal async Task ReadHealthAsync(IMemoryReaderAsync memory, int[] componentOffsets, int[] currentOffsets)
     {
-        HealthData dto = new();
+        if (_address == 0)
+            return;
+        nint component = await memory.ReadPtrAsync(_address, componentOffsets);
+        if (component == 0)
+            return;
+        nint currentPtr = await memory.ReadPtrAsync(component, currentOffsets);
+        if (currentPtr == 0 ||
+            await memory.TryReadArrayAsync<float>(currentPtr + 0x18, 1) is not [var current] ||
+            await memory.TryReadArrayAsync<float>(component + 0x18, 1) is not [var maximum])
+            return;
 
-        nint healthComponent = await Memory.ReadPtrAsync(
-            address: _address,
-            offsets: AddressMap.Get<int[]>("MONSTER_HEALTH_COMPONENT_OFFSETS")
-        );
-        nint currentHealthPtr = await Memory.ReadPtrAsync(
-            address: healthComponent,
-            offsets: AddressMap.Get<int[]>("MONSTER_HEALTH_COMPONENT_ENCODED_OFFSETS")
-        );
+        // Capture needs independent status evidence. Missing status does not
+        // invalidate a complete HP sample.
+        bool captured = current > 0 &&
+            await memory.TryReadArrayAsync<nint>(_address + 0x310, 1) is [var statusPtr] && statusPtr != 0 &&
+            await memory.TryReadArrayAsync<MonsterAliveStatus>(statusPtr + 0x20, 1) is [MonsterAliveStatus.Dead];
 
-        dto.Health = await Memory.ReadAsync<float>(currentHealthPtr + 0x18);
-        dto.MaxHealth = await Memory.ReadAsync<float>(healthComponent + 0x18);
+        MaxHealth = maximum;
+        Health = current;
 
-        nint monsterStatusPtr = await Memory.ReadAsync<nint>(_address + 0x310);
-        var aliveStatus = (MonsterAliveStatus)await Memory.ReadAsync<int>(monsterStatusPtr + 0x20);
-
-        MaxHealth = dto.MaxHealth;
-        Health = dto.Health;
-
-        if (aliveStatus == MonsterAliveStatus.Dead && Health > 0)
+        if (captured)
         {
             MonsterLifetime.For(this).End();
             this.Dispatch(_onCapture, EventArgs.Empty);

@@ -144,9 +144,17 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
     private void UpdateEligibility()
     {
         bool alive = !_lifetime.IsTerminal && Context.Health > 0;
-        if (_disposed || IsAlive == alive)
+        if (_disposed)
             return;
+
+        bool previous = IsAlive;
         IsAlive = alive;
+        // Capture can arrive during the HP getter or between the check and
+        // publication. A later terminal callback will itself clear IsAlive.
+        if (alive && _lifetime.IsTerminal)
+            IsAlive = false;
+        if (previous == IsAlive)
+            return;
         SelectionChanged?.Invoke();
         TraceBinding();
     }
@@ -265,7 +273,7 @@ public class MonsterContextHandler : BossMonsterViewModel, IContextHandler, IDis
         TargetType = Context.Target;
         Crown = Context.Crown;
         IsEnraged = Context.IsEnraged;
-        IsAlive = !_lifetime.IsTerminal && Context.Health > 0;
+        UpdateEligibility();
         TraceBinding();
         CaptureThreshold = Context.CaptureThreshold;
         CanBeCaptured = Context.CaptureThreshold > 0;

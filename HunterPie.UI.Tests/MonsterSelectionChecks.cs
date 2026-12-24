@@ -214,6 +214,22 @@ internal static partial class Program
             Check(!FullBar() && model.Monster == null, "terminal signal predating first binding suppresses selection");
             Remove(captured);
 
+            var interrupted = Monster(100);
+            int reads = 0;
+            Source(interrupted).HealthRead = () =>
+            {
+                if (++reads == 2)
+                    Task.Run(() => Raise(interrupted, "OnCapture", EventArgs.Empty))
+                        .WaitAsync(Watchdog).GetAwaiter().GetResult();
+            };
+            Spawn(interrupted);
+            Check(reads >= 2 && !FullBar() && model.Monster == null && !model.Monsters.Single().IsAlive,
+                "capture during initial eligibility read wins over positive HP");
+            Health(interrupted, 99);
+            Check(!FullBar() && model.Monster == null && !model.Monsters.Single().IsAlive,
+                "post-capture HP cannot restore the gauge");
+            Remove(interrupted);
+
             using var parts = new SmartEvent<IMonsterPart>();
             var live = Monster(85);
             Source(live).PartFound = parts;
