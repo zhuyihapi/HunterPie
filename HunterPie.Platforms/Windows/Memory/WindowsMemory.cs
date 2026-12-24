@@ -1,9 +1,10 @@
-﻿using HunterPie.Core.Domain.Memory;
+using HunterPie.Core.Domain.Memory;
 using HunterPie.Core.Observability.Logging;
 using HunterPie.Core.Utils;
 using HunterPie.Platforms.Windows.Api.Kernel;
 using System.Buffers;
 using System.ComponentModel;
+using System.Diagnostics.Metrics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -11,47 +12,49 @@ namespace HunterPie.Platforms.Windows.Memory;
 
 internal class WindowsMemory(IntPtr handle) : IMemoryAsync
 {
+    private static readonly Meter Metrics = new("HunterPie.Memory");
+    private static readonly Counter<long> Reads = Metrics.CreateCounter<long>("native.reads");
+
     private readonly ILogger _logger = LoggerFactory.Create();
     private readonly IntPtr _handle = handle;
     private readonly ArrayPool<byte> _bufferPool = ArrayPool<byte>.Shared;
 
     public async Task<string> ReadAsync(IntPtr address, int length, Encoding? encoding = null)
     {
-        byte[] buffer = _bufferPool.Rent((int)length);
+        if (length <= 0)
+            return string.Empty;
+        byte[] buffer = _bufferPool.Rent(length);
+        try
+        {
+            if (!await Task.Run(() => TryRead<byte>(address, buffer.AsSpan(0, length))))
+                return string.Empty;
 
-        await Task.Run(() => Kernel32.ReadProcessMemory(
-                hProcess: _handle,
-                lpBaseAddress: address,
-                lpBuffer: buffer,
-                dwSize: length,
-                lpNumberOfBytesRead: out _
-            )
-        );
-
-        string raw = (encoding ?? Encoding.UTF8).GetString(
-            bytes: buffer,
-            index: 0,
-            count: length
-        );
-
-        _bufferPool.Return(buffer, true);
-        int nullCharIndex = raw.IndexOf('\x00');
-
-        return nullCharIndex < 0
-            ? raw
-            : raw[..nullCharIndex];
+            string raw = (encoding ?? Encoding.UTF8).GetString(buffer, 0, length);
+            int end = raw.IndexOf('\0');
+            return end < 0 ? raw : raw[..end];
+        }
+        finally
+        {
+            _bufferPool.Return(buffer, clearArray: true);
+        }
     }
 
     public async Task<T> ReadAsync<T>(IntPtr address) where T : struct => (await ReadAsync<T>(address, 1))[0];
 
     public bool TryRead<T>(nint address, Span<T> destination) where T : unmanaged
     {
-        if (address == 0 || destination.IsEmpty)
+        if (destination.IsEmpty)
             return false;
         var bytes = MemoryMarshal.AsBytes(destination);
         nuint size = (nuint)bytes.Length;
-        return Kernel32.ReadSpan(_handle, address, ref MemoryMarshal.GetReference(bytes), size, out var read)
-            && read == size;
+        if (address != 0)
+            Reads.Add(1);
+        if (address != 0 && Kernel32.ReadSpan(_handle, address, ref MemoryMarshal.GetReference(bytes), size, out var read)
+            && read == size)
+            return true;
+
+        destination.Clear();
+        return false;
     }
 
     public Task<T[]?> TryReadArrayAsync<T>(nint address, int count) where T : unmanaged =>
@@ -61,17 +64,7 @@ internal class WindowsMemory(IntPtr handle) : IMemoryAsync
                 return null;
 
             var buffer = new T[count];
-            nuint size = (nuint)MemoryMarshal.AsBytes(buffer.AsSpan()).Length;
-            var pin = GCHandle.Alloc(buffer, GCHandleType.Pinned);
-            try
-            {
-                return Kernel32.ReadBuffer(_handle, address, pin.AddrOfPinnedObject(), size, out nuint read)
-                    && read == size ? buffer : null;
-            }
-            finally
-            {
-                pin.Free();
-            }
+            return TryRead<T>(address, buffer) ? buffer : null;
         });
 
     public Task<T[]> ReadAsync<T>(IntPtr address, int count) where T : struct
@@ -101,6 +94,7 @@ internal class WindowsMemory(IntPtr handle) : IMemoryAsync
             foreach (int offset in offsets)
             {
                 nint source = offsetFirst ? current + offset : current;
+                Reads.Add(1);
                 if (!Kernel32.ReadPointer(_handle, source, out nint next, (nuint)IntPtr.Size, out nuint read)
                     || read != (nuint)IntPtr.Size || next == 0)
                     return IntPtr.Zero;
@@ -237,23 +231,21 @@ internal class WindowsMemory(IntPtr handle) : IMemoryAsync
         if (count <= 0)
             return [];
 
-        int lpByteCount = Marshal.SizeOf<T>() * count;
-        IntPtr bufferAddress = Marshal.AllocHGlobal(lpByteCount);
-
-        await Task.Run(() => Kernel32.ReadProcessMemory(
-                hProcess: _handle,
-                lpBaseAddress: address,
-                lpBuffer: bufferAddress,
-                dwSize: lpByteCount,
-                lpNumberOfBytesRead: out _
-            )
-        );
-
-        T[] structures = MarshalHelper.BufferToStructures<T>(bufferAddress, count);
-
-        Marshal.FreeHGlobal(bufferAddress);
-
-        return structures;
+        int size = checked(Marshal.SizeOf<T>() * count);
+        IntPtr buffer = Marshal.AllocHGlobal(size);
+        try
+        {
+            bool complete = await Task.Run(() =>
+            {
+                Reads.Add(1);
+                return Kernel32.ReadBuffer(_handle, address, buffer, (nuint)size, out var read) && read == (nuint)size;
+            });
+            return complete ? MarshalHelper.BufferToStructures<T>(buffer, count) : new T[count];
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
     }
 
     private async Task<T[]> ReadPrimitiveAsync<T>(IntPtr address, int count) where T : struct
@@ -261,18 +253,8 @@ internal class WindowsMemory(IntPtr handle) : IMemoryAsync
         if (count <= 0)
             return [];
 
-        int lpByteCount = Marshal.SizeOf<T>() * count;
         var buffer = new T[count];
-
-        await Task.Run(() => Kernel32.ReadProcessMemory(
-                hProcess: _handle,
-                lpBaseAddress: address,
-                lpBuffer: buffer,
-                dwSize: lpByteCount,
-                lpNumberOfBytesRead: out int outBytes
-            )
-        );
-
+        await Task.Run(() => TryRead<byte>(address, MemoryMarshal.AsBytes(buffer.AsSpan())));
         return buffer;
     }
 }
