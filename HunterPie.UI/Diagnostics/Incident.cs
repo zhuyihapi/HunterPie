@@ -63,6 +63,9 @@ internal sealed record Incident(DateTime Marked, DateTime Started, string Game, 
                     var scans = stream == "scans" ? new ScanCsv(columns) : null;
                     if (scans != null)
                         columns = ScanCsv.Legacy;
+                    bool compactEvents = stream == "events" && columns == EventCsv.Compact;
+                    if (compactEvents)
+                        columns = EventCsv.Legacy;
                     if (header == null)
                         output.WriteLine(header = columns);
                     else if (header != columns)
@@ -73,6 +76,8 @@ internal sealed record Incident(DateTime Marked, DateTime Started, string Game, 
                         string row = ReadRecord(input);
                         if (scans != null)
                             row = scans.Expand(row);
+                        if (compactEvents)
+                            row = EventCsv.Expand(row);
                         int comma = row.IndexOf(',');
                         DateTime utc = Parse(row[..comma]);
                         // Scans share the summary drain timestamp. Keep the CSV

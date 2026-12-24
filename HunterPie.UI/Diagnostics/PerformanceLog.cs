@@ -738,11 +738,11 @@ public sealed class PerformanceLog : Bindable
                 {
                     if (!eventHeader)
                     {
-                        events.WriteLine("utc,last_utc,stage,stage_epoch,entity,monster_id,step,reason,count");
+                        events.WriteLine(EventCsv.Compact);
                         eventHeader = true;
                     }
                     foreach (var e in observations)
-                        events.WriteLine(FormatEvent(e));
+                        events.WriteLine(EventCsv.Format(e));
                 }
                 string row = FormattableString.Invariant($"{timestamp},{game.Name},{_mode},{_tier},{ms:F1},{percent:F2},{process.WorkingSet64 / mib:F2},{process.PrivateMemorySize64 / mib:F2},{(end.Allocated - start.Allocated) / mib:F2},{(end.Paused - start.Paused).TotalMilliseconds:F2},{interval.Summary},{game.Monsters},{game.PartySize},{extra},{Math.Max(0, interval.Ticks - 1)}");
                 writer.WriteLine(row);

@@ -15,6 +15,14 @@ Read rows in segment order. `utc` and `last_utc` are the first and last observat
 
 Identical snapshots are grouped within each recorder interval. Candidate rejections emit on first sight and change. Repeats accumulate per slot for up to one minute, with counts and UTC ranges drained on disappearance, stage change, acceptance, explicit flush or Stop. State observations emit on first sight or change. The candidate table holds at most 700 slots. Up to 2,048 rows wait between drains, with the last 256 reserved against routine candidate rejections. A separate `Loss,Dropped` row counts omitted observations. Treat gaps near losses or before Debug started as unknown.
 
+## Reading compact local events
+
+Incident exports always use the original `utc` header and expanded rows. Local segments with `utc_v2` in column one mix original rows with compact rows. Update local parsers before reading these segments. Each row stands alone, including after rotation. Rows without a leading `@` retain the original nine fields.
+
+For a compact row, remove the leading `@`. Decode numeric fields as unsigned base-64 integers, most significant digit first, using `0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_` in that order. The first field holds .NET UTC ticks since year 1. Add the second field to the first to obtain the last UTC tick. Precision remains 100 ns. Stage, epoch, entity, optional monster ID and count retain their positions. Empty ID means unknown. Empty step means Candidate, with reason `M` for MagicUnavailable or `W` for WrongCategory. See [EventCsv.Expand](../HunterPie.UI/Diagnostics/EventCsv.cs).
+
+Incident selection includes a complete group when its first observation is at or before the end and its last is at or after the start. Counts can include observations outside the window. Group endpoints alone cannot identify the exact number inside.
+
 ## Synthetic replay excerpt
 
 These rows use an artificial clock and monster ID. They illustrate the test replay and do not establish the cause of any reported hunt.

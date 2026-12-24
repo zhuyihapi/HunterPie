@@ -510,6 +510,7 @@ internal static partial class Program
             clock.Advance(TimeSpan.FromMilliseconds(300));
             log.RecordScan(TimeSpan.FromMilliseconds(6));
             Action<ScanMeasurement> oldObserver = Measurements;
+            WildsTrace.Current.Candidate(new(7), 1, WildsReason.MagicUnavailable);
             oldObserver(new("DuringWrite", TimeSpan.Zero, 0, false, false));
             (monsters, partySize) = (1, 3);
             Task closing = log.Stop();
@@ -546,6 +547,9 @@ internal static partial class Program
         CheckClosed(second);
         string[] rows = File.ReadAllLines(first);
         string[] next = File.ReadAllLines(second);
+        Check(EventCsv.Expand(File.ReadAllLines(Path.ChangeExtension(first, "events.csv")).Last())
+            .EndsWith(",Candidate,MagicUnavailable,1") && !File.Exists(Path.ChangeExtension(second, "events.csv")),
+            "candidate during blocked write drains only to the closing session");
         Check(rows.Length == 3 && rows[1].Split(',')[12] == "2.000" && rows[2].Split(',')[12] == "6.000" &&
             rows[2].Split(',')[1] == "MonsterHunterRise", "full tick and final partial tick each appear once");
         Check(rows[1].Split(',')[4] == "1000.0" && rows[2].Split(',')[4] == "300.0",
