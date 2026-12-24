@@ -15,14 +15,15 @@ Game detection, settings, and the overlay run locally. Updates, accounts, teleme
 
 ### Performance in Monster Hunter Wilds
 
-Both recordings measure HunterPie's resource use while tracking five monsters in Wilds.
+These live recordings measure HunterPie's resource use while Wilds was running.
 
-| Recording | Duration | Average CPU | Managed allocation rate | Average scan time |
-| --- | ---: | ---: | ---: | ---: |
-| [Before Performance.2](https://github.com/zhuyihapi/HunterPie/issues/5) · Dec 22 | 10m 00s | 2.67% | 27.05 MiB/s | 4.93 ms |
-| [Performance.4](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-7994916722) · Dec 23 | 19m 21s | 1.65% | 17.11 MiB/s | 1.61 ms |
+| Recording | Monsters tracked | Duration | Average CPU | Managed allocation rate | Average scan time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Performance.1 era](https://github.com/zhuyihapi/HunterPie/releases/tag/v2.14.0-performance.1) · Dec 21 | Unknown | 5m 53s | 2.25% | 16.57 MiB/s | 4.15 ms |
+| [Before Performance.2](https://github.com/zhuyihapi/HunterPie/issues/5) · Dec 22 | 5 | 10m 00s | 2.67% | 27.05 MiB/s | 4.93 ms |
+| [Performance.4](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-7994916722) · Dec 23 | 5 | 19m 21s | 1.65% | 17.11 MiB/s | 1.61 ms |
 
-The hunts followed different routes, and only the Dec 22 run used allocation profiling. These samples cannot establish game FPS gains or a speedup over upstream HunterPie.
+The Dec 21, 2026 log covers 6,440 scans and omits the build ID and monster count. The two five-monster runs followed different routes, and only the Dec 22 run used allocation profiling. These samples cannot establish game FPS gains or a speedup over upstream HunterPie.
 
 [Windows x64 benchmarks on .NET 10](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-7938030949) also measured individual operations. The pointer read baseline used the same [WindowsMemory.cs](https://github.com/HunterPie/HunterPie/blob/1fa919b7706624dc1a956e9e6e113183b001ce1f/HunterPie.Platforms/Windows/Memory/WindowsMemory.cs) as the upstream revision this fork started from.
 
