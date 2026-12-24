@@ -84,4 +84,60 @@ public class WildsAilmentScanTests
         });
         Assert.IsTrue(published);
     }
+
+    [TestMethod]
+    public async Task ConflictingSlotsPreservePriorStateUntilUnambiguousRecovery()
+    {
+        if (!OperatingSystem.IsWindows() || IntPtr.Size != 8)
+            Assert.Inconclusive("Wilds uses Windows x64");
+        using var process = Process.GetCurrentProcess();
+        var memory = new WindowsMemory(process.Handle);
+        using var fixture = new WildsAilmentFixture(3);
+        var entities = new List<MHWildsMonsterAilment>();
+        Task Scan() => WildsAilmentScan.ReadAsync(memory, fixture.Array,
+            (samples, complete) => WildsAilmentScan.Apply(entities, samples, complete,
+                id => new() { Id = id, String = $"status{id}" }, _ => { }));
+
+        fixture.Set(0, 2);
+        fixture.Set(1, 2, active: 0);
+        fixture.Set(2, 3);
+        await Scan();
+        Assert.AreEqual(1, entities.Count);
+        var unaffected = entities[0];
+        Assert.AreEqual(3, unaffected.Definition.Id);
+
+        fixture.Set(1, 2);
+        await Scan();
+        var status = entities[1];
+        Assert.AreEqual(1, status.Counter);
+        int timers = 0, counters = 0;
+        status.OnTimerUpdate += (_, _) => timers++;
+        status.OnCounterUpdate += (_, _) => counters++;
+        for (int order = 0; order < 2; order++)
+        {
+            fixture.Set(0, 2, active: order);
+            fixture.Set(1, 2, active: 1 - order);
+            fixture.Set(2, 3, active: order);
+            for (int pass = 0; pass < 5; pass++)
+                await Scan();
+            Assert.AreEqual(57f * order, unaffected.Timer);
+            Assert.AreEqual(58f, status.Timer);
+            Assert.AreEqual(1, status.Counter);
+            Assert.AreEqual(0, timers);
+            Assert.AreEqual(0, counters);
+        }
+
+        fixture.Set(1, 3);
+        Marshal.WriteInt32(fixture.Array, 28, 2);
+        await Scan();
+        Assert.AreEqual(0, timers);
+        fixture.Set(0, 2, active: 0);
+        await Scan();
+        Assert.AreEqual(0f, status.Timer);
+        fixture.Set(0, 2);
+        await Scan();
+        Assert.AreEqual(2, status.Counter);
+        Assert.AreEqual(2, timers);
+        Assert.AreEqual(1, counters);
+    }
 }

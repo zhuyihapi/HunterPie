@@ -54,9 +54,13 @@ internal static class WildsAilmentScan
     {
         // Array positions can change. Keep the original entity and its event
         // subscriptions for each definition, including across inactive periods.
-        foreach (ref readonly var sample in samples)
+        for (int i = 0; i < samples.Length; i++)
         {
+            ref readonly var sample = ref samples[i];
             int id = sample.Status.Id;
+            if (!CanApply(samples, i))
+                continue;
+
             MHWildsMonsterAilment? entity = null;
             foreach (var existing in entities)
             {
@@ -103,5 +107,25 @@ internal static class WildsAilmentScan
                 entity.Update(default(MHWildsBuildUp));
             }
         }
+    }
+
+    // Resolve duplicates before the first mutation. Conflicts still count as
+    // present for expiry, but cannot generate alternating activation events.
+    private static bool CanApply(ReadOnlySpan<Sample> samples, int index)
+    {
+        ref readonly var current = ref samples[index];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            ref readonly var other = ref samples[i];
+            if (i == index || other.Status.Id != current.Status.Id)
+                continue;
+            if (i < index || other.Status.IsActive != current.Status.IsActive ||
+                other.Status.Timer.Current != current.Status.Timer.Current ||
+                other.Status.Timer.Max != current.Status.Timer.Max ||
+                other.BuildUp?.Current != current.BuildUp?.Current ||
+                other.BuildUp?.Max != current.BuildUp?.Max)
+                return false;
+        }
+        return true;
     }
 }
