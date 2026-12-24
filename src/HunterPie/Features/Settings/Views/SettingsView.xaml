@@ -128,7 +128,7 @@
                     <TextBlock Text="Mark incident"/>
                 </buttons:Button>
                 <buttons:Button Click="ProfileAllocations" Padding="8,3"
-                                ToolTip="Start or renew allocation profiling for 10 minutes">
+                                ToolTip="Start or renew allocation profiling for 30 minutes">
                     <TextBlock Text="{Binding ProfileAction}"/>
                 </buttons:Button>
                 <buttons:Button Click="DisableAllocations" Padding="8,3" Margin="4,0,0,0"
