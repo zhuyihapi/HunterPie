@@ -2,7 +2,7 @@
 
 Use the [#5 reference](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-7994916722) at 02617e60 and the [eight-member workload](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-7996935583) separately. Record an ordinary Debug session per warmed Release run. Alternate at least three runs of each build with matched hardware, route, duration, monster and party counts, polling, visible widgets, chart history, DPI, cap and recording settings. Start a fresh recording after warm-up. Verify the final completion marker in the [recording index](DebugRecordings.md) and keep all segments together.
 
-Run from the checkout with Python 3.10 or later. Pass the first summary CSV for each run of **one build and one route**. Repeat with the other build. The offline tool prints JSON locally, with runs in argument order and minimum, median and maximum for comparable scalar fields. Check durations and coverage before comparing spreads.
+Run from the checkout with Python 3.14 or later. Python 3.14 is the minimum version for validation. Earlier versions are outside the test scope. Pass the first summary CSV for each run of **one build and one route**. Repeat with the other build. The offline tool prints JSON locally, with runs in argument order and minimum, median and maximum for comparable scalar fields. Check durations and coverage before comparing spreads.
 
 ```powershell
 python Scripts/wilds_windows.py five runA.csv runB.csv runC.csv

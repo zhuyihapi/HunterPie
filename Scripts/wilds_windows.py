@@ -16,8 +16,7 @@ STAMP = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:[
 
 
 def timestamp(row):
-    # Split before parsing. Python 3.10 cannot read seven digits and newer
-    # datetime implementations silently discard the last 100 ns tick.
+    # Parse the fraction separately to preserve the seventh digit (100 ns).
     match = STAMP.fullmatch(row["utc"])
     if not match:
         raise ValueError("invalid recorder timestamp")
