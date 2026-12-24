@@ -45,13 +45,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Remove="GUI\Views\**" />
-    <EmbeddedResource Remove="GUI\Views\**" />
-    <None Remove="GUI\Views\**" />
-    <Page Remove="GUI\Views\**" />
-  </ItemGroup>
-
-  <ItemGroup>
     <AdditionalFiles Remove="app.manifest" />
   </ItemGroup>
 
