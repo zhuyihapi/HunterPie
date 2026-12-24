@@ -4,7 +4,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Linq;
 
-namespace HunterPie.Core.Tests.Runtime;
+namespace HunterPie.DI.Tests;
 
 [TestClass]
 public class DependencyRegistryTests

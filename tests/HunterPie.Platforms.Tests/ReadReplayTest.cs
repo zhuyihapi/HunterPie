@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace HunterPie.Core.Tests;
+namespace HunterPie.Platforms.Tests;
 
 [TestClass]
 public class ReadReplayTest

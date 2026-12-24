@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../HunterPie.Platforms/HunterPie.Platforms.csproj" />
+  </ItemGroup>
+</Project>
