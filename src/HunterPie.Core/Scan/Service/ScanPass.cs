@@ -40,6 +40,8 @@ internal sealed class ScanPass(Observable<long>? elapsed = null) : IScanService
                 _snapshot = null;
     }
 
+    internal Task Pending { get; private set; } = Task.CompletedTask;
+
     public void Run(CancellationToken token, int width)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
@@ -55,7 +57,12 @@ internal sealed class ScanPass(Observable<long>? elapsed = null) : IScanService
             int count = 0;
             for (int i = 0; i < size; i++)
             {
-                token.ThrowIfCancellationRequested();
+                if (token.IsCancellationRequested)
+                {
+                    if (count > 0)
+                        Pending = Task.WhenAll(pending![..count]);
+                    token.ThrowIfCancellationRequested();
+                }
                 Task task = members[start + i].ScanAsync();
                 if (task.IsCompletedSuccessfully)
                     continue;
@@ -65,7 +72,17 @@ internal sealed class ScanPass(Observable<long>? elapsed = null) : IScanService
             if (count > 0)
             {
                 Array.Fill(pending!, Task.CompletedTask, count, pending!.Length - count);
-                Task.WaitAll(pending, token);
+                try
+                {
+                    Task.WaitAll(pending, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Interrupt polling immediately, but let the session owner
+                    // join every started scanner before disposing its context.
+                    Pending = Task.WhenAll(pending);
+                    throw;
+                }
             }
             start += size;
         }
