@@ -23,9 +23,9 @@ packages/
 /x64/
 /Debug/
 /Release/
-/HunterPie.Native/x64/
-/HunterPie.Native/Debug/
-/HunterPie.Native/Release/
+/src/HunterPie.Native/x64/
+/src/HunterPie.Native/Debug/
+/src/HunterPie.Native/Release/
 
 # Test and coverage results
 TestResults/
@@ -43,7 +43,7 @@ __pycache__/
 *.pyc
 
 # Local image assets (keep XAML resources visible)
-/HunterPie.UI/Assets/**/Icons/
+/src/HunterPie.UI/Assets/**/Icons/
 
 # Packaging output
 /deploy/*.zip

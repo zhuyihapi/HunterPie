@@ -55,6 +55,18 @@ Wait for the saved message, select **Stop**, then open **Logs → Exports**. Rev
 
 [Recording guide and CSV formats](Docs/DebugRecordings.md)
 
+## Building from source
+
+Production projects are under `src/` and managed tests under `tests/`. Run these commands from the repository root on Windows x64 with the .NET 10 SDK.
+
+```powershell
+git submodule update --init Localization
+dotnet build src/HunterPie/HunterPie.csproj -c Release
+.\Start-Offline.cmd
+```
+
+From a clean checkout, `pwsh -File Scripts/Publish-Performance.ps1` with no tag builds both ZIP variants locally in `src/HunterPie/bin/packages/`. The optional C++ project requires the Visual Studio C++ toolchain and is excluded from these packages.
+
 ## Tests and coverage
 
 The badges update after successful Windows checks on `main`. The test count includes passing MSTest cases across five suites, counting each data row once. Line coverage combines hits across those suites for **Core, DI, Integrations and Platforms**. The desktop app, UI and native code are outside the coverage denominator. The WPF executable runs separately and must also pass.

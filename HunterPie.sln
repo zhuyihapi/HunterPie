@@ -3,26 +3,26 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.1.32319.34
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HunterPie.Core", "HunterPie.Core\HunterPie.Core.csproj", "{B3812FA7-1E9B-4000-873D-705ED13F88E6}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HunterPie.Core", "src\HunterPie.Core\HunterPie.Core.csproj", "{B3812FA7-1E9B-4000-873D-705ED13F88E6}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HunterPie.UI", "HunterPie.UI\HunterPie.UI.csproj", "{B29F7A61-B966-48FA-B57E-A324036A80EC}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HunterPie.UI", "src\HunterPie.UI\HunterPie.UI.csproj", "{B29F7A61-B966-48FA-B57E-A324036A80EC}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HunterPie.Core.Tests", "tests\HunterPie.Core.Tests\HunterPie.Core.Tests.csproj", "{767EEF70-71F6-47F9-A9EF-4A29B0F0E70E}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HunterPie", "HunterPie\HunterPie.csproj", "{B9B4028A-2B5B-45C1-9F57-926B3968A7A2}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HunterPie", "src\HunterPie\HunterPie.csproj", "{B9B4028A-2B5B-45C1-9F57-926B3968A7A2}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{25E245F2-E1A0-4674-8B30-1F32E70175F7}"
 	ProjectSection(SolutionItems) = preProject
 		.editorconfig = .editorconfig
 	EndProjectSection
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "HunterPie.Native", "HunterPie.Native\HunterPie.Native.vcxproj", "{71B29FF7-DCF6-421C-AA01-A8E5671FBB52}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "HunterPie.Native", "src\HunterPie.Native\HunterPie.Native.vcxproj", "{71B29FF7-DCF6-421C-AA01-A8E5671FBB52}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HunterPie.Integrations", "HunterPie.Integrations\HunterPie.Integrations.csproj", "{71312F08-EC45-4117-B7AA-911A8FF368C3}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HunterPie.Integrations", "src\HunterPie.Integrations\HunterPie.Integrations.csproj", "{71312F08-EC45-4117-B7AA-911A8FF368C3}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HunterPie.DI", "HunterPie.DI\HunterPie.DI.csproj", "{94B2910A-2588-4292-926D-88D60FE5DDFE}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HunterPie.DI", "src\HunterPie.DI\HunterPie.DI.csproj", "{94B2910A-2588-4292-926D-88D60FE5DDFE}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HunterPie.Platforms", "HunterPie.Platforms\HunterPie.Platforms.csproj", "{0CB6E5A0-7E59-4395-B7B2-153CD8AD8F56}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HunterPie.Platforms", "src\HunterPie.Platforms\HunterPie.Platforms.csproj", "{0CB6E5A0-7E59-4395-B7B2-153CD8AD8F56}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HunterPie.UI.Tests", "tests\HunterPie.UI.Tests\HunterPie.UI.Tests.csproj", "{AAE3BC1C-D3E1-4C9C-9BBB-BCDF5802287C}"
 EndProject

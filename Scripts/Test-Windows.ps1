@@ -6,7 +6,7 @@ Push-Location "$PSScriptRoot/.."
 try {
     $dotnet = "$HOME\.dotnet\hunterpie10\dotnet.exe"
     if (!(Test-Path $dotnet)) { $dotnet = 'dotnet' }
-    & $dotnet build HunterPie/HunterPie.csproj -c Release "-p:SolutionDir=$pwd\" -v:q
+    & $dotnet build src/HunterPie/HunterPie.csproj -c Release "-p:SolutionDir=$pwd\" -v:q
     if ($LASTEXITCODE) { throw 'Client build failed.' }
 
     $coverage = @{}
@@ -35,7 +35,10 @@ try {
     $summary
     if ($env:GITHUB_STEP_SUMMARY) { $summary >> $env:GITHUB_STEP_SUMMARY }
     & $dotnet run --project tests/HunterPie.UI.Tests -c Release "-p:SolutionDir=$pwd\"
-    if ($LASTEXITCODE) { throw 'WPF checks failed.' }
+    $wpfExit = $LASTEXITCODE
+    $wpfStatus = if ($wpfExit) { 'failed' } else { 'passed' }
+    if ($env:GITHUB_STEP_SUMMARY) { "- WPF checks: $wpfStatus" >> $env:GITHUB_STEP_SUMMARY }
+    if ($wpfExit) { throw 'WPF checks failed.' }
     if ($env:GITHUB_OUTPUT) {
         "passed=$passed" >> $env:GITHUB_OUTPUT
         "coverage=$($lines.Percent)" >> $env:GITHUB_OUTPUT

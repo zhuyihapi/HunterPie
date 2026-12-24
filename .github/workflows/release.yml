@@ -27,7 +27,7 @@ jobs:
           ./Scripts/Publish-Performance.ps1
           New-Item -ItemType Directory dist | Out-Null
           foreach ($variant in 'slim', 'self-contained') {
-            $zip = @(Get-ChildItem "HunterPie/bin/packages/*/*-$variant.zip")
+            $zip = @(Get-ChildItem "src/HunterPie/bin/packages/*/*-$variant.zip")
             if ($zip.Count -ne 1) { throw "Expected one $variant archive." }
             $path = $zip[0].FullName
             $hash = (Get-FileHash $path -Algorithm SHA256).Hash

@@ -5,7 +5,7 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../HunterPie/HunterPie.csproj" />
-    <ProjectReference Include="../../HunterPie.UI/HunterPie.UI.csproj" />
+    <ProjectReference Include="../../src/HunterPie/HunterPie.csproj" />
+    <ProjectReference Include="../../src/HunterPie.UI/HunterPie.UI.csproj" />
   </ItemGroup>
 </Project>

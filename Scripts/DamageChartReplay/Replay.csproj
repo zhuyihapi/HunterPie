@@ -6,6 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="LiveCharts.Wpf" Version="0.9.7" />
-    <Compile Include="../../HunterPie.UI/Overlay/Widgets/Damage/Controllers/DamagePlot.cs" Link="DamagePlot.cs" />
+    <Compile Include="../../src/HunterPie.UI/Overlay/Widgets/Damage/Controllers/DamagePlot.cs" Link="DamagePlot.cs" />
   </ItemGroup>
 </Project>

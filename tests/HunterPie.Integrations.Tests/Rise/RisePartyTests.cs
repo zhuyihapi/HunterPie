@@ -12,7 +12,7 @@ namespace HunterPie.Integrations.Tests;
 [TestClass]
 public class RisePartyTests
 {
-    // Native pet indices for owners 0 and 1 (HunterPie.Native/Games/Rise/Damage/hooks.cpp, lines 45–47).
+    // Native pet indices for owners 0 and 1 (src/HunterPie.Native/Games/Rise/Damage/hooks.cpp, lines 45–47).
     private const int MioPetIndex = 5;
     private const int AkiPetIndex = 6;
 

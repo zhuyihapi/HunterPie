@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ProjectReference Include="../../HunterPie.Platforms/HunterPie.Platforms.csproj" />
+    <ProjectReference Include="../../src/HunterPie.Platforms/HunterPie.Platforms.csproj" />
   </ItemGroup>
 </Project>

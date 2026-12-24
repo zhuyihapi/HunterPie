@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../HunterPie.Integrations/HunterPie.Integrations.csproj" />
-    <ProjectReference Include="../../HunterPie.Platforms/HunterPie.Platforms.csproj" />
+    <ProjectReference Include="../../src/HunterPie.Integrations/HunterPie.Integrations.csproj" />
+    <ProjectReference Include="../../src/HunterPie.Platforms/HunterPie.Platforms.csproj" />
   </ItemGroup>
 </Project>
