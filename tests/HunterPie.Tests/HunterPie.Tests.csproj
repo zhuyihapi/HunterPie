@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../HunterPie/HunterPie.csproj" />
+    <Compile Include="../Shared/ProductionMappers.cs" Link="ProductionMappers.cs" />
+  </ItemGroup>
+</Project>

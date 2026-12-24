@@ -1,6 +1,6 @@
 # Windows acquisition replay (#2)
 
-Run on Windows x64 with .NET 10 in Release. Set `HUNTERPIE_READ_REPLAY=1` and run `dotnet test HunterPie.Core.Tests -c Release --filter FullyQualifiedName~ReadReplayTest --logger "console;verbosity=detailed"`. The test reads only a local synthetic allocation. Each worker pass consumes 512 groups of 16 consecutive Int32s. Every result must sum to 69,632. Run zero warms each mode, then reverse order on run two. Primary measure is elapsed time for equal work. Require non-overlapping ranges and no worse worst-run group p99 before considering a migration. Process-wide allocation includes test-host noise.
+Run on Windows x64 with .NET 10 in Release. Set `HUNTERPIE_READ_REPLAY=1` and run `dotnet test tests/HunterPie.Platforms.Tests -c Release --filter FullyQualifiedName~ReadReplayTest --logger "console;verbosity=detailed"`. The test reads only a local synthetic allocation. Each worker pass consumes 512 groups of 16 consecutive Int32s. Every result must sum to 69,632. Run zero warms each mode, then reverse order on run two. Primary measure is elapsed time for equal work. Require non-overlapping ranges and no worse worst-run group p99 before considering a migration. Process-wide allocation includes test-host noise.
 
 | Scenario | Mode | Elapsed ms across runs | Group p99 µs across runs | Allocated bytes range |
 |---|---|---|---|---|

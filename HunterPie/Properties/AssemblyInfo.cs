@@ -13,3 +13,5 @@ using System.Windows;
 
 [assembly: AssemblyVersion("2.14.0.475")]
 [assembly: AssemblyFileVersion("2.14.0.475")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("HunterPie.Tests")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("HunterPie.UI.Tests")]

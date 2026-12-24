@@ -7,8 +7,8 @@ Primary local metric is p99 of individual WPF rendering gaps. Compare three warm
 Use Windows x64, .NET 10 Release, and the standard XAML resources. The local run used the #2 HUD changes on be2121c9, Windows 11 build 26100, Core Ultra 7 155H with 22 logical processors and Intel Arc. The system reported 1920×1200 at 60 Hz and a virtual 3840×2160 at 144 Hz. Display assignment and WPF tier were not captured. No game process, independent frame limiter or allocation profiler was involved.
 
 ```powershell
-dotnet build HunterPie.UI.Tests -c Release
-$exe = "HunterPie.UI.Tests/bin/Release/net10.0-windows/HunterPie.UI.Tests.dll"
+dotnet build tests/HunterPie.UI.Tests -c Release
+$exe = "tests/HunterPie.UI.Tests/bin/Release/net10.0-windows/HunterPie.UI.Tests.dll"
 foreach ($run in 1,2,3) {
     $env:HUNTERPIE_HUD_REPLAY = "$run"
     $order = if ($run -eq 2) { 1,0 } else { 0,1 }

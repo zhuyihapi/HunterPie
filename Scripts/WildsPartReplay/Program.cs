@@ -1,5 +1,5 @@
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Definitions.Crypto;
-using HunterPie.Core.Tests;
+using HunterPie.Integrations.Tests;
 using HunterPie.Core.Utils;
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Definitions.Monster;
 using HunterPie.Integrations.Datasources.MonsterHunterWilds.Entity.Enemy;

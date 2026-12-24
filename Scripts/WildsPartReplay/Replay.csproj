@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <AssemblyName>HunterPie.Core.Tests</AssemblyName>
+    <AssemblyName>HunterPie.WildsPartReplay</AssemblyName>
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../HunterPie.Core.Tests/WildsPartFixture.cs" Link="Fixture.cs" />
+    <Compile Include="../../tests/HunterPie.Integrations.Tests/Wilds/WildsPartFixture.cs" Link="Fixture.cs" />
     <ProjectReference Include="../../HunterPie.Integrations/HunterPie.Integrations.csproj" />
     <ProjectReference Include="../../HunterPie.Platforms/HunterPie.Platforms.csproj" />
   </ItemGroup>

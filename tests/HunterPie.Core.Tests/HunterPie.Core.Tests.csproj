@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../HunterPie.Core/HunterPie.Core.csproj" />
+    <Compile Include="../Shared/Catalog.cs" Link="Fixtures/Catalog.cs" />
+    <Compile Include="../Shared/ManualService.cs" Link="Fixtures/ManualService.cs" />
+  </ItemGroup>
+</Project>
