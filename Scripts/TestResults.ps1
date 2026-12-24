@@ -1,5 +1,22 @@
 # Merge Coverlet JSON because Cobertura percentages cannot identify which branch paths ran.
 # Keep method identity for lines to match Coverlet's original totals for overloaded methods.
+function Assert-SuiteCoverage($Report, $Directory) {
+    $suite = Split-Path $Directory -Leaf
+    # The desktop assembly is excluded from coverage. Its migration tests exercise Core.
+    $module = if ($suite -eq 'HunterPie.Tests') { 'HunterPie.Core.dll' }
+              else { $suite -replace '[.]Tests$', '.dll' }
+
+    # Check this payload before mutating the union. Zero hits still count as coverable.
+    foreach ($file in $Report[$module].Values) {
+        foreach ($class in $file.Values) {
+            foreach ($method in $class.Values) {
+                if ($method.Lines -is [System.Collections.IDictionary] -and $method.Lines.Count -gt 0) { return }
+            }
+        }
+    }
+    throw "No coverable lines for $module in $Directory"
+}
+
 function Add-SuiteResults($Directory, $Coverage) {
     $trx = @(Get-ChildItem $Directory -File -Filter *.trx)
     if ($trx.Count -ne 1) { throw "Expected one TRX in $Directory" }
@@ -14,6 +31,11 @@ function Add-SuiteResults($Directory, $Coverage) {
     if ($reports.Count -ne 1) { throw "Expected one coverage report in $Directory" }
     $json = Get-Content $reports[0].FullName -Raw | ConvertFrom-Json -AsHashtable
     if (!$json.Count) { throw "Empty coverage report in $Directory" }
+    Assert-SuiteCoverage $json $Directory
+    $xml = Join-Path $reports[0].DirectoryName 'coverage.cobertura.xml'
+    if (!(Test-Path -LiteralPath $xml -PathType Leaf) -or !(Get-Item -LiteralPath $xml).Length) {
+        throw "Missing or empty Cobertura report in $Directory"
+    }
     foreach ($module in $json.Keys) {
         $name = [IO.Path]::GetFileNameWithoutExtension($module)
         if (!$Coverage.ContainsKey($name)) {
