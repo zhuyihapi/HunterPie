@@ -105,25 +105,42 @@ public class DamageMeterControllerV2 : IContextHandler
         if (_attached == next)
             return;
 
-        if (_attached != null)
-        {
-            _attached.Detach();
-            ObserveQuest(null);
-            foreach (IPartyMember member in _members.Keys)
-                HandleMemberLeave(member);
-            foreach (IPartyMember pet in _pets.Keys)
-                HandleMemberLeave(pet);
-            _viewModel.Pets.Members.Clear();
-            _windowSecondsCount = 0;
-        }
+        DetachCurrent();
+        if (next == null)
+            return;
 
         _attached = next;
-        if (next != null)
+        try
         {
             next.Attach();
             ObserveQuest(_context.Game.Quest);
             UpdateData();
         }
+        catch
+        {
+            // A constructor that throws cannot hand its controller to the
+            // initializer. Invalidate queued work without cancelling a newer hook.
+            Interlocked.CompareExchange(ref _requested, null, next);
+            if (_attached == next)
+                DetachCurrent();
+            throw;
+        }
+    }
+
+    private void DetachCurrent()
+    {
+        if (_attached == null)
+            return;
+
+        _attached.Detach();
+        _attached = null;
+        ObserveQuest(null);
+        foreach (IPartyMember member in _members.Keys)
+            HandleMemberLeave(member);
+        foreach (IPartyMember pet in _pets.Keys)
+            HandleMemberLeave(pet);
+        _viewModel.Pets.Members.Clear();
+        _windowSecondsCount = 0;
     }
 
     // Each hook owns distinct delegates. An old invocation cannot borrow a new

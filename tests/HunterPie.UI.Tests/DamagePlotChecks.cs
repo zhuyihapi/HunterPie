@@ -29,6 +29,7 @@ internal static partial class Program
         public IQuest Quest;
         public IParty Party;
         public IPartyMember[] Members = [];
+        public Exception MembersError;
         public int Active => Handlers.Values.Sum(handler => handler?.GetInvocationList().Length ?? 0);
 
         protected override object Invoke(MethodInfo method, object[] args)
@@ -38,7 +39,7 @@ internal static partial class Program
             if (name == "get_Quest") return Quest;
             if (name == "get_TimeElapsed") return 0f;
             if (name == "get_Party") return Party;
-            if (name == "get_Members") return Members;
+            if (name == "get_Members") return MembersError == null ? Members : throw MembersError;
             if (name == "get_InHuntingZone") return true;
             if (name.StartsWith("get_")) return 0d;
             string key = name.Split('_')[1];
@@ -89,6 +90,46 @@ internal static partial class Program
         var config = new DamageMeterWidgetConfig();
         var model = new MeterViewModelV2(config);
         var widget = new WidgetContext(model, new(), new(), GameStub.Create<IOverlayState>(_ => false));
+        var changed = typeof(HunterPie.Core.Architecture.Bindable).GetField("PropertyChanged",
+            BindingFlags.NonPublic | BindingFlags.Instance);
+        int ConfigListeners(object setting) => ((Delegate)changed.GetValue(setting))?.GetInvocationList().Length ?? 0;
+        int sampling = ConfigListeners(config.PlotSamplingInSeconds);
+        int selection = ConfigListeners(config.ShowOnlySelf);
+        partyEvents.MembersError = new InvalidOperationException("initial party read failed");
+        try
+        {
+            _ = new DamageMeterControllerV2(context, model, widget, config);
+            throw new InvalidOperationException("failed party read was swallowed");
+        }
+        catch (InvalidOperationException error) when (error == partyEvents.MembersError)
+        {
+            partyEvents.MembersError = null;
+        }
+        Check(events.Active + playerEvents.Active + partyEvents.Active + Active() == 0 &&
+            ConfigListeners(config.PlotSamplingInSeconds) == sampling &&
+            ConfigListeners(config.ShowOnlySelf) == selection, "failed damage attachment restores all listener counts");
+
+        int posted = 0;
+        var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        void OnPosted(object sender, System.Windows.Threading.DispatcherHookEventArgs args)
+        {
+            if (dispatcher.CheckAccess())
+                posted++;
+        }
+        dispatcher.Hooks.OperationPosted += OnPosted;
+        try
+        {
+            config.PlotSamplingInSeconds.Current++;
+            config.ShowOnlySelf.Value = true;
+        }
+        finally
+        {
+            dispatcher.Hooks.OperationPosted -= OnPosted;
+        }
+        Check(posted == 0, "later settings changes queue no work for failed damage controller");
+        config.PlotSamplingInSeconds.Current--;
+        config.ShowOnlySelf.Value = false;
+
         var controller = new DamageMeterControllerV2(context, model, widget, config);
         for (int hunt = 0; hunt < 2; hunt++)
         {
