@@ -1,12 +1,12 @@
-﻿using HunterPie.Domain.Sidebar;
 using HunterPie.UI.Architecture;
-using System.Collections.ObjectModel;
+using System.Collections.Generic;
 
 namespace HunterPie.UI.SideBar.ViewModels;
 
 internal class SideBarViewModel(
-    ISideBarCollection collection
-    ) : ViewModel
+    SettingsSideBarViewModel settings,
+    ConsoleSideBarViewModel console,
+    ThemeSideBarViewModel theme) : ViewModel
 {
-    public ObservableCollection<ISideBarViewModel> Elements { get; } = collection.Elements;
+    public IReadOnlyList<ISideBarViewModel> Elements { get; } = [settings, console, theme];
 }

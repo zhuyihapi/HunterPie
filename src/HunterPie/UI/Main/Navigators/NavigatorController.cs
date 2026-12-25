@@ -1,5 +1,4 @@
 ﻿using HunterPie.Core.Extensions;
-using HunterPie.Domain.Sidebar;
 using HunterPie.UI.Main.Navigators.Events;
 using HunterPie.UI.Main.ViewModels;
 using HunterPie.UI.Navigation;
@@ -11,7 +10,6 @@ namespace HunterPie.UI.Main.Navigators;
 
 internal class NavigatorController
 {
-    private readonly ISideBarCollection _sideBar;
     private readonly IAppNavigationDispatcher _mainNavigationDispatcher;
     private readonly IAppNavigator _appNavigator;
     private readonly IBodyNavigationDispatcher _bodyNavigationDispatcher;
@@ -20,7 +18,6 @@ internal class NavigatorController
     private readonly MainBodyViewModel _mainBodyViewModel;
 
     public NavigatorController(
-        ISideBarCollection sideBar,
         IAppNavigationDispatcher mainNavigationDispatcher,
         IAppNavigator appNavigator,
         IBodyNavigationDispatcher bodyNavigationDispatcher,
@@ -28,7 +25,6 @@ internal class NavigatorController
         MainViewModel mainViewModel,
         MainBodyViewModel mainBodyViewModel)
     {
-        _sideBar = sideBar;
         _mainNavigationDispatcher = mainNavigationDispatcher;
         _bodyNavigationDispatcher = bodyNavigationDispatcher;
         _bodyNavigator = bodyNavigator;
@@ -45,7 +41,7 @@ internal class NavigatorController
             viewModel: _mainBodyViewModel
         );
 
-        if (_sideBar.Elements.FirstOrDefault() is not { } sideBarElement)
+        if (_mainBodyViewModel.SideBarViewModel.Elements.FirstOrDefault() is not { } sideBarElement)
             return;
 
         await sideBarElement.ExecuteAsync();
@@ -64,6 +60,6 @@ internal class NavigatorController
 
         Type viewModelType = e.ViewModel.GetType();
 
-        _sideBar.Elements.ForEach(element => element.IsSelected = viewModelType == element.Type);
+        _mainBodyViewModel.SideBarViewModel.Elements.ForEach(element => element.IsSelected = viewModelType == element.Type);
     }
 }

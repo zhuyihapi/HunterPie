@@ -1,6 +1,5 @@
 ﻿using HunterPie.DI;
 using HunterPie.DI.Module;
-using HunterPie.Domain.Sidebar;
 using HunterPie.UI.SideBar.ViewModels;
 
 namespace HunterPie.UI.SideBar;
@@ -13,7 +12,6 @@ internal class SideBarModule : IDependencyModule
             .WithSingle<ConsoleSideBarViewModel>()
             .WithSingle<SettingsSideBarViewModel>()
             .WithSingle<ThemeSideBarViewModel>()
-            .WithSingle(static (r) => SideBarProvider.Get(r))
             .WithSingle<SideBarViewModel>();
     }
 }
