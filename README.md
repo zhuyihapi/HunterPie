@@ -15,6 +15,19 @@ Game detection, settings, and the overlay run locally. This build omits the auto
 
 ### Performance in Monster Hunter Wilds
 
+#### [Performance.5](https://github.com/zhuyihapi/HunterPie/releases/tag/v2.14.0-performance.5) — Omega hunt
+
+In [one live session](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-8032480218), HunterPie tracked two monsters in compact mode with allocation profiling on for most of the hunt.
+
+| Party slots | Duration | Average process CPU | Managed allocation rate | Average scan time | Seconds with an overlay update gap >100 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 (solo) | 215 s | 0.95% | 5.11 MiB/s | 1.33 ms | 0 (0%) |
+| 4 | 489 s | 0.97% | 6.61 MiB/s | 1.80 ms | 42 (8.59%) |
+
+Average CPU stayed below 1% in both windows. [Multiplayer overlay delays](https://github.com/zhuyihapi/HunterPie/issues/81) remain under investigation. The different monster counts and profiling settings prevent a direct comparison with the earlier hunts below.
+
+#### Earlier five-monster hunts
+
 These [live recordings](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-7994916722) compare two builds of this fork while tracking five monsters.
 
 | HunterPie metric | Earlier fork | [Performance.4](https://github.com/zhuyihapi/HunterPie/releases/tag/v2.14.0-performance.4) |
@@ -24,6 +37,8 @@ These [live recordings](https://github.com/zhuyihapi/HunterPie/issues/5#issuecom
 | Average scan time | 4.93 ms | 1.61 ms |
 
 The hunts followed different routes, and only the earlier recording used allocation profiling. These figures describe the two sessions. We haven't measured game FPS gains or run a matched comparison against upstream HunterPie.
+
+#### Individual operations
 
 [Windows x64 benchmarks on .NET 10](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-7938030949) also measured individual operations. The pointer read baseline used the same [WindowsMemory.cs](https://github.com/HunterPie/HunterPie/blob/1fa919b7706624dc1a956e9e6e113183b001ce1f/HunterPie.Platforms/Windows/Memory/WindowsMemory.cs) as the upstream revision this fork started from.
 
