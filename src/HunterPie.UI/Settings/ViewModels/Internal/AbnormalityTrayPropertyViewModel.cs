@@ -58,6 +58,6 @@ internal class AbnormalityTrayPropertyViewModel(
             bodyNavigator: bodyNavigator
         );
 
-        bodyNavigator.Navigate(viewModel);
+        bodyNavigator.Push(viewModel);
     }
 }

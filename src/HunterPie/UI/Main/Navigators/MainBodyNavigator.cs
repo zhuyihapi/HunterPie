@@ -1,55 +1,49 @@
-﻿using HunterPie.Core.Domain.Interfaces;
-using HunterPie.Core.Extensions;
 using HunterPie.UI.Architecture;
-using HunterPie.UI.Main.Navigators.Events;
+using HunterPie.UI.Main.ViewModels;
 using HunterPie.UI.Navigation;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace HunterPie.UI.Main.Navigators;
 
-internal class MainBodyNavigator : IBodyNavigator, IBodyNavigationDispatcher, IEventDispatcher
+internal class MainBodyNavigator : IBodyNavigator
 {
-    private readonly Stack<ViewModel> _stack = new();
+    private readonly Stack<ViewModel> _parents = new();
+    private MainBodyViewModel? _body;
 
-    public event EventHandler<NavigateRequestEventArgs>? NavigateRequest;
+    private MainBodyViewModel Body => _body ?? throw new InvalidOperationException("Shell is not initialized.");
 
-    public void Navigate<TViewModel>(TViewModel viewModel) where TViewModel : ViewModel
+    internal void Attach(MainBodyViewModel body) => _body = body;
+
+    public void Navigate(ViewModel viewModel)
     {
-        _stack.Push(viewModel);
-
-        this.Dispatch(
-            toDispatch: NavigateRequest,
-            data: new NavigateRequestEventArgs
-            {
-                ViewModel = viewModel
-            });
+        _parents.Clear();
+        Show(viewModel);
     }
 
-    public void Navigate<TViewModel>() where TViewModel : ViewModel
+    public void Push(ViewModel viewModel)
     {
-        ViewModel? viewModel = _stack.FirstOrDefault(it => it.GetType() == typeof(TViewModel));
+        if (Body.NavigationViewModel is { } current)
+        {
+            if (ReferenceEquals(current, viewModel))
+                return;
 
-        if (viewModel is not { })
-            return;
+            _parents.Push(current);
+        }
 
-        Navigate(viewModel);
+        Show(viewModel);
     }
 
     public void Return()
     {
-        _stack.PopOrDefault();
-
-        if (!_stack.TryPop(out ViewModel? viewModel))
-            return;
-
-        Navigate(viewModel);
+        if (_parents.TryPop(out ViewModel? parent))
+            Show(parent);
     }
 
-    public void ReturnWhen<TViewModel>() where TViewModel : ViewModel
+    private void Show(ViewModel page)
     {
-        if (_stack.TryPeek(out ViewModel? vm) && vm is TViewModel)
-            Return();
+        Body.NavigationViewModel = page;
+        foreach (var button in Body.SideBarViewModel.Elements)
+            button.IsSelected = button.Type == page.GetType();
     }
 }

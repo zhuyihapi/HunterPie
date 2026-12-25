@@ -1,65 +1,18 @@
-﻿using HunterPie.Core.Extensions;
-using HunterPie.UI.Main.Navigators.Events;
 using HunterPie.UI.Main.ViewModels;
-using HunterPie.UI.Navigation;
-using System;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace HunterPie.UI.Main.Navigators;
 
-internal class NavigatorController
+internal class NavigatorController(MainBodyNavigator navigator, MainBodyViewModel body)
 {
-    private readonly IAppNavigationDispatcher _mainNavigationDispatcher;
-    private readonly IAppNavigator _appNavigator;
-    private readonly IBodyNavigationDispatcher _bodyNavigationDispatcher;
-    private readonly IBodyNavigator _bodyNavigator;
-    private readonly MainViewModel _mainViewModel;
-    private readonly MainBodyViewModel _mainBodyViewModel;
+    private Task? _startup;
 
-    public NavigatorController(
-        IAppNavigationDispatcher mainNavigationDispatcher,
-        IAppNavigator appNavigator,
-        IBodyNavigationDispatcher bodyNavigationDispatcher,
-        IBodyNavigator bodyNavigator,
-        MainViewModel mainViewModel,
-        MainBodyViewModel mainBodyViewModel)
+    public Task SetupAsync() => _startup ??= OpenSettingsAsync();
+
+    private Task OpenSettingsAsync()
     {
-        _mainNavigationDispatcher = mainNavigationDispatcher;
-        _bodyNavigationDispatcher = bodyNavigationDispatcher;
-        _bodyNavigator = bodyNavigator;
-        _appNavigator = appNavigator;
-        _mainViewModel = mainViewModel;
-        _mainBodyViewModel = mainBodyViewModel;
-
-        Subscribe();
-    }
-
-    public async Task SetupAsync()
-    {
-        _appNavigator.Navigate(
-            viewModel: _mainBodyViewModel
-        );
-
-        if (_mainBodyViewModel.SideBarViewModel.Elements.FirstOrDefault() is not { } sideBarElement)
-            return;
-
-        await sideBarElement.ExecuteAsync();
-    }
-
-    private void Subscribe()
-    {
-        _mainNavigationDispatcher.NavigateRequest +=
-            (_, args) => _mainViewModel.ContentViewModel = args.ViewModel;
-        _bodyNavigationDispatcher.NavigateRequest += BodyNavigateRequest;
-    }
-
-    private void BodyNavigateRequest(object? sender, NavigateRequestEventArgs e)
-    {
-        _mainBodyViewModel.NavigationViewModel = e.ViewModel;
-
-        Type viewModelType = e.ViewModel.GetType();
-
-        _mainBodyViewModel.SideBarViewModel.Elements.ForEach(element => element.IsSelected = viewModelType == element.Type);
+        // The sidebar buttons depend on the navigator, so attach the shell after DI constructs them.
+        navigator.Attach(body);
+        return body.SideBarViewModel.Elements[0].ExecuteAsync();
     }
 }
