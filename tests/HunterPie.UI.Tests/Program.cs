@@ -126,6 +126,7 @@ internal static partial class Program
             return;
         }
         CheckGameSessions();
+        CheckSidebar();
         CheckLocalToast();
         CheckOverlay();
         CheckHudTiming();
