@@ -104,19 +104,19 @@ internal static partial class Program
     private sealed class Widget : IWidgetInitializer
     {
         public int Loads, Unloads;
-        public bool Fail;
+        public bool FailOnce;
         public Task Pending = Task.CompletedTask;
         public GameProcessType SupportedGames => GameProcessType.All;
         public Task LoadAsync(IContext context)
         {
             Loads++;
-            if (Fail) throw new InvalidOperationException("test load");
+            if (FailOnce && Loads == 1) throw new InvalidOperationException("test load");
             return Pending;
         }
         public void Unload()
         {
             Unloads++;
-            if (Fail) throw new InvalidOperationException("test unload");
+            if (FailOnce) throw new InvalidOperationException("test unload");
         }
     }
 
@@ -144,9 +144,50 @@ internal static partial class Program
         public void Unregister(int id) => Removed.Add(id);
     }
 
+    private static void CheckWidgetFailure(bool shutdownOnExit)
+    {
+        var config = ClientConfig.Config;
+        config.Client.ShouldShutdownOnGameExit.Value = shutdownOnExit;
+        var watcher = new Watcher();
+        var contexts = new Contexts();
+        var scans = new Scans();
+        var keys = new Keys();
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        var overlay = new OverlayManager(dispatcher, keys, config);
+        var before = new Widget();
+        var failed = new Widget { FailOnce = true };
+        var after = new Widget();
+        int shutdown = 0;
+        var controller = new GameContextController(dispatcher, watcher, contexts, scans, overlay,
+            new WidgetInitializers([before, failed, after]), []) { RequestShutdown = () => shutdown++ };
+        controller.Subscribe();
+        var process = DispatchProxy.Create<IGameProcess, Publisher>();
+        var publisher = (Publisher)process;
+        publisher.Type = GameProcessType.MonsterHunterRise;
+        watcher.Attach(process);
+        Until(() => scans.Starts == 1, "scanning after widget failure");
+        watcher.Attach(process);
+        Check(!controller.Completion.IsCompleted && !scans.Token.IsCancellationRequested &&
+            before.Loads == 1 && before.Unloads == 0 && after.Loads == 1 && after.Unloads == 0 &&
+            failed.Loads == 1 && failed.Unloads == 1, "only failed widget rolled back");
+        Check(contexts.Games.Count == 1 && contexts.Games[0].Listeners == 1 && publisher.Listeners == 2 &&
+            keys.Registrations.Count == 2 && keys.Removed.Count == 0 && shutdown == 0,
+            $"same live game retains one attachment, shutdown setting {shutdownOnExit}");
+
+        // Close the client while the game is still running. No synthetic Exit.
+        var closing = controller.DisposeAsync().AsTask();
+        Until(() => closing.IsCompletedSuccessfully, "close recovered session");
+        Check(scans.Starts == 1 && scans.Token.IsCancellationRequested && shutdown == 0 &&
+            contexts.Games[0].Disposals == 1 && publisher.Listeners == 0 && watcher.Listeners == 0 &&
+            before.Unloads == 1 && failed.Unloads == 1 && after.Unloads == 1 &&
+            keys.Removed.Order().SequenceEqual([1, 2]), "recovered session cleans up once");
+    }
+
     private static void CheckGameSessions()
     {
         new HunterPie.Internal.Initializers.MapperFactoryInitializer().Init().GetAwaiter().GetResult();
+        CheckWidgetFailure(true);
+        CheckWidgetFailure(false);
         var config = ClientConfig.Config;
         var watcher = new Watcher();
         var contexts = new Contexts();
@@ -224,26 +265,18 @@ internal static partial class Program
         Check(shutdown == 1 && contexts.Games[1].Disposals == 1, "shutdown requested after game exit");
         config.Client.ShouldShutdownOnGameExit.Value = false;
 
-        first.Type = GameProcessType.MonsterHunterRise;
-        widget.Fail = true;
-        watcher.Attach(a);
-        Until(() => controller.Completion.IsCompletedSuccessfully, "partial failure cleanup");
-        Check(widget.Unloads == 3 && startup.Releases == 3 && contexts.Games[2].Disposals == 1 &&
-            first.Listeners == 0 && keys.Removed.Count == 6 && scans.Starts == 1, "failure unwinds all owners");
-        watcher.Exit();
-        widget.Fail = false;
         var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         startup.Pending = pending.Task;
         watcher.Attach(b);
-        Until(() => Volatile.Read(ref startup.Calls) == 4, "pending context startup");
+        Until(() => Volatile.Read(ref startup.Calls) == 3, "pending context startup");
         Task closing = client.DisposeAsync().AsTask();
         _ = client.DisposeAsync();
         watcher.Attach(a);
         Check(watcher.Listeners == 0 && !closing.IsCompleted && saves == 0, "closing rejects new starts");
         pending.SetResult();
         Until(() => closing.IsCompletedSuccessfully, "shutdown drain");
-        Check(saves == 1 && watcher.Stops == 1 && keys.Removed.Count == 8 && contexts.Games.Count == 4 &&
-            contexts.Games[3].Disposals == 1 && startup.Releases == 4 && scans.Starts == 1 &&
+        Check(saves == 1 && watcher.Stops == 1 && keys.Removed.Count == 6 && contexts.Games.Count == 3 &&
+            contexts.Games[2].Disposals == 1 && startup.Releases == 3 && scans.Starts == 1 &&
             second.Listeners == 0 && shutdown == 1, "shutdown saves once after releasing attached session");
 
         config.Overlay.ToggleDesignMode = "None";
@@ -253,7 +286,7 @@ internal static partial class Program
         overlay.Setup(disabled);
         overlay.Dispose();
         overlay.Dispose();
-        Check(keys.Registrations.Count == 10 && keys.Removed.Count == 8 && first.Listeners == 0,
+        Check(keys.Registrations.Count == 8 && keys.Removed.Count == 6 && first.Listeners == 0,
             "disabled and failed hotkeys never released as owned IDs");
         config.Overlay.ToggleDesignMode = "ScrollLock";
         config.Overlay.ToggleVisibility = "Ctrl+Alt+O";

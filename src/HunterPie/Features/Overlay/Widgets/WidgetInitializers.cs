@@ -5,6 +5,7 @@ using HunterPie.UI.Architecture.Overlay;
 using HunterPie.UI.Overlay;
 using HunterPie.UI.Overlay.Service;
 using HunterPie.UI.Overlay.Views;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -24,9 +25,18 @@ internal class WidgetInitializers(IWidgetInitializer[] initializers)
             if (!initializer.SupportedGames.HasFlag(context.Process.Type))
                 continue;
 
-            // Load can fail after creating a handler or showing a window.
-            _loaded.Push(initializer);
-            await initializer.LoadAsync(context);
+            try
+            {
+                await initializer.LoadAsync(context);
+                _loaded.Push(initializer);
+            }
+            catch (Exception error)
+            {
+                // A partial load can already own views and handlers. Roll back
+                // just this widget and try it again only on the next attachment.
+                Logger.Error($"Failed to load {initializer.GetType().Name}: {error}");
+                Logger.CatchAndLog(initializer.Unload);
+            }
         }
     }
 
