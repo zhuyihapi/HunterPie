@@ -41,16 +41,15 @@ internal class AbnormalitiesWidgetInitializer(IOverlay overlay) : IWidgetInitial
             var vm = new AbnormalityBarViewModel(widgetConfig);
             WidgetView view = _overlay.Register(vm);
 
-            _handlers.Add(
-                item: (
-                    new AbnormalityWidgetContextHandler(
-                        context: context,
-                        config: widgetConfig,
-                        viewModel: vm
-                    ),
-                    view
-                )
-            );
+            try
+            {
+                _handlers.Add((new AbnormalityWidgetContextHandler(context, widgetConfig, vm), view));
+            }
+            catch
+            {
+                _overlay.Unregister(view);
+                throw;
+            }
         }
 
         return Task.CompletedTask;

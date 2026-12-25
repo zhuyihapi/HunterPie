@@ -124,9 +124,17 @@ internal class OverlayManager(
 
         _logger.Debug($"Registered overlay widget {viewModel.Title} ({viewModel.GetType().Name})");
 
-        widget.Show();
-
-        return widget;
+        try
+        {
+            widget.Show();
+            return widget;
+        }
+        catch
+        {
+            // The initializer has not received the window yet.
+            Unregister(widget);
+            throw;
+        }
     }
 
     public void Unregister(WidgetView? widget)

@@ -7,8 +7,15 @@ using SystemProcess = System.Diagnostics.Process;
 
 namespace HunterPie.Platforms.Windows.Process;
 
-internal class WindowsGameProcess : IGameProcess, IDisposable
+internal interface IWatchedProcess : IGameProcess, IDisposable
 {
+    bool HasExited { get; }
+    Task UpdateAsync();
+}
+
+internal class WindowsGameProcess : IWatchedProcess
+{
+    public bool HasExited => SystemProcess.HasExited;
     public required SystemProcess SystemProcess { get; init; }
     public required IntPtr Handle { get; init; }
     public required string Name { get; init; }
