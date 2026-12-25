@@ -23,16 +23,22 @@ Game detection, settings, and the overlay run locally. This build omits the auto
 
 HunterPie tracked [five monsters in the earlier builds](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-7994916722) and [two in Performance.5](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-8032480218), with different profiling settings across runs.
 
-#### Individual operations
+#### Operation benchmarks
 
-[Windows x64 benchmarks on .NET 10](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-7938030949) also measured individual operations. The pointer read baseline used the same [WindowsMemory.cs](https://github.com/HunterPie/HunterPie/blob/1fa919b7706624dc1a956e9e6e113183b001ce1f/HunterPie.Platforms/Windows/Memory/WindowsMemory.cs) as the upstream revision this fork started from.
+These Windows x64 benchmarks measure individual operations on .NET 10. The [pointer test](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-7938030949) uses the [upstream implementation](https://github.com/HunterPie/HunterPie/blob/1fa919b7706624dc1a956e9e6e113183b001ce1f/HunterPie.Platforms/Windows/Memory/WindowsMemory.cs) as its baseline. The Wilds tests replay simulated game data before and after each optimization.
 
-| Test | Result |
-| --- | --- |
-| Median allocation per four-hop pointer read | 1,920 → 184 bytes (90.4% less) |
-| Median time per four-hop pointer read | 8.45 → 2.58 µs (69.5% reduction) |
-| Wilds monster discovery across 20 simulated scans of 700 repeatedly rejected candidates | 3,500 of 14,000 possible checks (75% fewer) |
-| 233 rapid settings edits | 1 disk write, preserving the final value |
+| Operation | Before | After | Reduction |
+| --- | ---: | ---: | ---: |
+| Four-hop pointer read — allocation | 1,920 B | 184 B | **90.4%** |
+| Four-hop pointer read — time | 8.45 µs | 2.58 µs | **69.5%** |
+| [Damage history](https://github.com/zhuyihapi/HunterPie/pull/46) — allocation per 100-entry history (4 players + 4 NPCs) | 194,117 B | 1,250 B | **99.4%** |
+| [Monster parts](https://github.com/zhuyihapi/HunterPie/pull/51) (18 slots) — allocation per batch | 67,599 B | 4,008 B | **94.1%** |
+| Monster parts (18 slots) — read time | 281.33 µs | 40.04 µs | **85.8%** |
+| [Ailments](https://github.com/zhuyihapi/HunterPie/pull/52) (30 slots) — allocation per batch | 57,273 B | 712 B | **98.8%** |
+| Ailments (30 slots) — read time | 307.89 µs | 47.35 µs | **84.6%** |
+
+- **Monster discovery** skipped 75% of checks across 20 simulated scans of 700 repeatedly rejected candidates.
+- **Settings** saved the final value after 233 rapid edits in a single disk write.
 
 ## Codebase simplification
 
