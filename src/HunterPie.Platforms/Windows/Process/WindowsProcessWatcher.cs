@@ -17,6 +17,7 @@ namespace HunterPie.Platforms.Windows.Process;
 
 internal class WindowsProcessWatcher : IControllableWatcherService, IEventDispatcher
 {
+    private const int ErrorAccessDenied = 5;
     private readonly ILogger _logger = LoggerFactory.Create();
 
     private readonly PeriodicTimer _timer = new(TimeSpan.FromMilliseconds(150));
@@ -150,7 +151,8 @@ internal class WindowsProcessWatcher : IControllableWatcherService, IEventDispat
         {
             process = Discover(strategy);
         }
-        catch (UnauthorizedAccessException)
+        catch (Exception error) when (error is UnauthorizedAccessException
+            or Win32Exception { NativeErrorCode: ErrorAccessDenied })
         {
             _logger.Error("Failed to open game process. Run HunterPie as Administrator!");
             _failedProcesses.Add(strategy.Name);

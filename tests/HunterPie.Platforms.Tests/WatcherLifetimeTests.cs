@@ -16,12 +16,12 @@ namespace HunterPie.Platforms.Tests;
 [TestClass]
 public class WatcherLifetimeTests
 {
-    private sealed class Strategy : IProcessAttachStrategy
+    private sealed class Strategy(string name = "unused") : IProcessAttachStrategy
     {
         public readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Calls;
-        public string Name => "unused";
+        public string Name => name;
         public GameProcessType Game => GameProcessType.None;
         public ProcessStatus Status { get; private set; }
         public event EventHandler<SimpleValueChangeEventArgs<ProcessStatus>> StatusChange { add { } remove { } }
@@ -104,7 +104,7 @@ public class WatcherLifetimeTests
             Discover = _ =>
             {
                 if (++attempts == 1 && failDiscovery)
-                    throw new Win32Exception("transient discovery");
+                    throw new Win32Exception(299, "transient discovery");
                 return starts == 0 ? first : next;
             }
         };
@@ -187,6 +187,35 @@ public class WatcherLifetimeTests
         await watcher.DisposeAsync();
         int owned = discovery ? 0 : 1;
         Assert.AreEqual((1, owned, 0, owned, owned), (queries, starts, exits, drains, game.Disposals));
+    }
+
+    [TestMethod, Timeout(10000)]
+    public async Task AccessDeniedSkipsOnlyTheDeniedStrategy()
+    {
+        var denied = new Strategy("denied");
+        var healthy = new Strategy("healthy");
+        denied.Release.SetResult();
+        healthy.Release.SetResult();
+        var game = new Game();
+        int deniedAttempts = 0, healthyAttempts = 0;
+        await using var watcher = new WindowsProcessWatcher([denied, healthy])
+        {
+            Discover = strategy =>
+            {
+                if (strategy == denied)
+                {
+                    deniedAttempts++;
+                    throw new Win32Exception(5);
+                }
+                // Force a second discovery tick before a game becomes available.
+                return ++healthyAttempts == 1 ? null : game;
+            }
+        };
+        watcher.Start(() => Task.CompletedTask);
+        await game.Updated.Task;
+        Assert.AreSame(game, watcher.CurrentProcess);
+        Assert.AreEqual(ProcessStatus.Hooked, healthy.Status);
+        Assert.AreEqual((1, 2), (deniedAttempts, healthyAttempts));
     }
 
     [TestMethod, Timeout(10000)]
