@@ -6,25 +6,34 @@ using HunterPie.Core.Domain.Process.Exceptions;
 using HunterPie.Core.Domain.Process.Internal;
 using HunterPie.Core.Domain.Process.Service;
 using HunterPie.Core.Extensions;
-using HunterPie.Core.Utils;
 using HunterPie.Core.Observability.Logging;
+using HunterPie.Core.Utils;
 using HunterPie.Platforms.Windows.Api.Kernel;
 using HunterPie.Platforms.Windows.Memory;
+using System.ComponentModel;
 using SystemProcess = System.Diagnostics.Process;
 
 namespace HunterPie.Platforms.Windows.Process;
 
-internal class WindowsProcessWatcher(IProcessAttachStrategy[] strategies) : IControllableWatcherService, IEventDispatcher
+internal class WindowsProcessWatcher : IControllableWatcherService, IEventDispatcher
 {
     private readonly ILogger _logger = LoggerFactory.Create();
 
     private readonly PeriodicTimer _timer = new(TimeSpan.FromMilliseconds(150));
     private Task? _worker;
     private volatile bool _stopping;
-    private readonly IProcessAttachStrategy[] _strategies = strategies;
+    private readonly IProcessAttachStrategy[] _strategies;
     private readonly HashSet<string> _failedProcesses = new();
 
-    public WindowsGameProcess? CurrentProcess
+    public WindowsProcessWatcher(IProcessAttachStrategy[] strategies)
+    {
+        _strategies = strategies;
+        Discover = FindAndAttach;
+    }
+
+    internal Func<IProcessAttachStrategy, IWatchedProcess?> Discover { get; init; }
+
+    public IWatchedProcess? CurrentProcess
     {
         get;
         private set
@@ -41,7 +50,7 @@ internal class WindowsProcessWatcher(IProcessAttachStrategy[] strategies) : ICon
                     {
                         Game = value
                     });
-            else
+            else if (!_stopping)
                 this.Dispatch(
                     toDispatch: ProcessExit,
                     data: EventArgs.Empty);
@@ -66,11 +75,26 @@ internal class WindowsProcessWatcher(IProcessAttachStrategy[] strategies) : ICon
             foreach (IProcessAttachStrategy strategy in _strategies)
                 strategy.SetStatus(ProcessStatus.Waiting);
 
-            while (await _timer.WaitForNextTickAsync())
+            while (await _timer.WaitForNextTickAsync() && !_stopping)
             {
                 if (CurrentProcess is { } current)
                 {
-                    if (current.SystemProcess.HasExited)
+                    bool exited;
+                    try
+                    {
+                        exited = current.HasExited;
+                    }
+                    catch (Exception error) when (IsQueryFailure(error) || error is UnauthorizedAccessException)
+                    {
+                        _logger.Error($"Could not check {current.Name} for exit: {error.Message}");
+                        continue;
+                    }
+
+                    // A failed query is not an exit. Keep session teardown outside
+                    // the recovery boundary so a drain failure reaches DisposeAsync.
+                    if (_stopping)
+                        break;
+                    if (exited)
                     {
                         CurrentProcess = null;
                         // Consumers borrow the process until their last scan completes.
@@ -93,7 +117,7 @@ internal class WindowsProcessWatcher(IProcessAttachStrategy[] strategies) : ICon
                     if (_stopping || CurrentProcess != null)
                         break;
                     if (!_failedProcesses.Contains(strategy.Name))
-                        FindAndAttach(strategy);
+                        TryAttach(strategy);
                 }
             }
         }
@@ -115,42 +139,73 @@ internal class WindowsProcessWatcher(IProcessAttachStrategy[] strategies) : ICon
         return new ValueTask(_worker ?? Task.CompletedTask);
     }
 
-    private void FindAndAttach(IProcessAttachStrategy strategy)
+    private static bool IsQueryFailure(Exception error) =>
+        error is Win32Exception or InvalidOperationException or IOException or NotSupportedException;
+
+    private void TryAttach(IProcessAttachStrategy strategy)
     {
         strategy.SetStatus(ProcessStatus.Waiting);
-
-        SystemProcess[] candidates = SystemProcess.GetProcessesByName(strategy.Name);
+        IWatchedProcess? process;
         try
         {
-            SystemProcess? process = candidates.FirstOrDefault(it => !string.IsNullOrEmpty(it.MainWindowTitle));
-            if (process == null || !strategy.CanAttach(process) || _stopping)
-                return;
-
-            CurrentProcess = AttachToGame(strategy, process);
-            return;
+            process = Discover(strategy);
         }
         catch (UnauthorizedAccessException)
         {
             _logger.Error("Failed to open game process. Run HunterPie as Administrator!");
+            _failedProcesses.Add(strategy.Name);
+            return;
         }
         catch (UnsupportedGamePatchException err)
         {
             _logger.Error($"Current version ({err.Version}) of {err.Game} is not supported.\n" +
-                $"This usually happens due to a new patch of the game that hasn't been mapped yet, please wait patiently until the developer has time to look into it.");
+                $"This usually happens due to a new patch of the game that hasn't been mapped yet, please wait for a compatible release.");
+            _failedProcesses.Add(strategy.Name);
+            return;
         }
-        catch (Exception err)
+        catch (Exception error) when (IsQueryFailure(error))
         {
-            _logger.Error($"Error details: {err}");
+            _logger.Error($"Could not query {strategy.Name}: {error.Message}");
+            return;
+        }
+        catch (Exception error)
+        {
+            _logger.Error($"Error details: {error}");
+            _failedProcesses.Add(strategy.Name);
+            return;
         }
 
+        if (process == null)
+            return;
+        if (_stopping)
+        {
+            process.Dispose();
+            return;
+        }
+
+        strategy.SetStatus(ProcessStatus.Hooked);
+        CurrentProcess = process;
+    }
+
+    private WindowsGameProcess? FindAndAttach(IProcessAttachStrategy strategy)
+    {
+        SystemProcess[] candidates = SystemProcess.GetProcessesByName(strategy.Name);
+        WindowsGameProcess? attached = null;
+        try
+        {
+            if (_stopping)
+                return null;
+            SystemProcess? process = candidates.FirstOrDefault(it => !string.IsNullOrEmpty(it.MainWindowTitle));
+            if (process != null && strategy.CanAttach(process) && !_stopping)
+                attached = AttachToGame(strategy, process);
+            return attached;
+        }
         finally
         {
             foreach (SystemProcess candidate in candidates)
-                if (candidate != CurrentProcess?.SystemProcess)
+                if (candidate != attached?.SystemProcess)
                     candidate.Dispose();
         }
-
-        _failedProcesses.Add(strategy.Name);
     }
 
     private static WindowsGameProcess AttachToGame(
@@ -171,8 +226,6 @@ internal class WindowsProcessWatcher(IProcessAttachStrategy[] strategies) : ICon
 
         try
         {
-            strategy.SetStatus(ProcessStatus.Hooked);
-
             AddressMap.Add("BASE", process.MainModule.BaseAddress);
 
             return new WindowsGameProcess
