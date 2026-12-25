@@ -466,16 +466,14 @@
                 </Style>
             </WrapPanel.Style>
             <!-- Ailments -->
-            <ItemsControl ItemsSource="{Binding Ailments, Mode=OneWay}"
-                          d:ItemsSource="{d:SampleData ItemCount=3}"
+            <local:MonsterDetailPanel Rows="{Binding Ailments, Mode=OneWay}"
                           Visibility="{Binding Config.EnableAilments.Value, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <WrapPanel Orientation="Horizontal"/>
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
-
-                <ItemsControl.ItemTemplate>
+                <local:MonsterDetailPanel.RowTemplate>
                     <DataTemplate>
                         <ContentPresenter Style="{StaticResource Internal.Ailment.Style}"
                                           Width="60">
@@ -486,25 +484,27 @@
                             </ContentPresenter.ContentTemplate>
                         </ContentPresenter>
                     </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                </local:MonsterDetailPanel.RowTemplate>
+            </local:MonsterDetailPanel>
 
             <!-- Parts -->
-            <ItemsControl ItemsSource="{Binding Parts, Mode=OneWay}"
-                          d:ItemsSource="{d:SampleData ItemCount=10}"
+            <local:MonsterDetailPanel Rows="{Binding Parts, Mode=OneWay}"
                           Visibility="{Binding Config.EnableParts.Value, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <WrapPanel Orientation="Horizontal"/>
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
-
-                <ItemsControl.ItemTemplate>
+                <local:MonsterDetailPanel.RowTemplate>
                     <DataTemplate>
-                        <ContentPresenter ContentTemplate="{Binding Type, Converter={StaticResource MonsterPartTypeToDataTemplateConverter}}"
-                                          d:ContentTemplate="{StaticResource Internal.Templates.Part.Default}"
+                        <ContentPresenter d:ContentTemplate="{StaticResource Internal.Templates.Part.Default}"
                                           Style="{StaticResource Internal.Part.Style}"
                                           d:Width="200">
+                            <ContentPresenter.ContentTemplate>
+                                <MultiBinding Converter="{StaticResource MonsterPartTypeToDataTemplateConverter}">
+                                    <Binding Path="Type" Mode="OneWay"/>
+                                </MultiBinding>
+                            </ContentPresenter.ContentTemplate>
                             <ContentPresenter.Width>
                                 <MultiBinding Converter="{StaticResource RatioConverter}">
                                     <Binding Path="ActualWidth"
@@ -515,8 +515,8 @@
                             </ContentPresenter.Width>
                         </ContentPresenter>
                     </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                </local:MonsterDetailPanel.RowTemplate>
+            </local:MonsterDetailPanel>
         </WrapPanel>
     </Grid>
 </UserControl>

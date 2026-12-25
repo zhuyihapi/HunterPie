@@ -120,7 +120,8 @@ internal static partial class Program
     private static void Main()
     {
         _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        if (int.TryParse(Environment.GetEnvironmentVariable("HUNTERPIE_HUD_REPLAY"), out _))
+        if (Environment.GetEnvironmentVariable("HUNTERPIE_BAR_REPLAY") == "1" ||
+            int.TryParse(Environment.GetEnvironmentVariable("HUNTERPIE_HUD_REPLAY"), out _))
         {
             CheckMonsterSelection();
             return;

@@ -62,6 +62,68 @@ internal static partial class Program
         }
     }
 
+    private static WeakReference[] CheckDetailRows(Window window, MonstersView view)
+    {
+        var config = new MonsterWidgetConfig();
+        config.AutoHideParts.Value = false;
+        config.AutomaticallyHideAilments.Value = false;
+        config.IsCompactModeEnabled.Value = true;
+        var model = new MonstersViewModel(config);
+        view.DataContext = model;
+        var bar = ((Grid)view.Content).Children.OfType<BossMonsterView>().Single();
+        using var first = new MonsterPartViewModel(config) { Type = PartType.Breakable,
+            IsKnownPart = true, IsEnabled = true, Name = "First", MaxHealth = 80, Health = 75 };
+        using var second = new MonsterPartViewModel(config) { Type = PartType.Breakable,
+            IsKnownPart = true, IsEnabled = true, Name = "Second", MaxHealth = 90, Health = 0, IsPartBroken = true };
+        using var status = new MonsterAilmentViewModel(config) { Name = "Status", MaxBuildup = 100, Buildup = 20 };
+        var a = new BossMonsterViewModel(config) { IsAlive = true, TargetType = Target.Self, MaxHealth = 100, Health = 80 };
+        var b = new BossMonsterViewModel(config) { IsAlive = true, TargetType = Target.Self, MaxHealth = 200, Health = 30 };
+        a.Parts.Add(first);
+        a.Ailments.Add(status);
+        b.Parts.Add(second);
+        model.Monster = a;
+        window.UpdateLayout();
+        var part = Find<BossMonsterBreakablePartView>(bar);
+        var gauge = ((Grid)part.Content).Children.OfType<Gauge>().Single(g => Grid.GetRow(g) == 2);
+        var ailment = Find<BossMonsterAilmentView>(bar);
+        var broken = Find<HunterPie.UI.Controls.Display.Conditional>(part);
+        Check(gauge.Current == 75 && !broken.Condition && ailment.DataContext == status, "initial part and status");
+        model.Monster = b;
+        window.UpdateLayout();
+        Check(Find<BossMonsterBreakablePartView>(bar) == part && part.DataContext == second &&
+            gauge.Current == 0 && gauge.Max == 90 && broken.Condition && Find<BossMonsterAilmentView>(bar) == null,
+            "reuse clears previous part health and removes missing status");
+        Check(bar.HealthGauge.Current == 30 && bar.HealthGauge.Max == 200 &&
+            bar.HealthGauge.AnimatedCurrent == 30, "no previous target health in animated fill");
+        first.Health = 18;
+        a.Parts.Clear();
+        window.UpdateLayout();
+        Check(gauge.Current == 0 && part.DataContext == second, "old collection and row detached");
+        second.Type = PartType.Severable;
+        window.UpdateLayout();
+        Check(Find<BossMonsterSeverablePartView>(bar)?.DataContext == second, "live part type change");
+        var row = Find<BossMonsterSeverablePartView>(bar);
+        window.Hide();
+        b.Parts.Clear();
+        b.Parts.Add(first);
+        Check(row.DataContext != second && row.DataContext != first, "hidden bar ignores collection changes");
+        window.Show();
+        window.UpdateLayout();
+        Check(Find<BossMonsterBreakablePartView>(bar)?.DataContext == first, "show reconciles hidden changes");
+        model.Monster = null;
+        window.UpdateLayout();
+        var panels = ((Grid)bar.Content).Children.OfType<WrapPanel>().Single().Children.OfType<MonsterDetailPanel>();
+        Check(panels.Count() == 2 && panels.All(panel => panel.Rows == null &&
+            panel.Items.OfType<ContentPresenter>().All(c => c.Content == null)),
+            "compact mode clears detail sources");
+        model.Monster = a;
+        window.UpdateLayout();
+        Check(Find<BossMonsterAilmentView>(bar)?.DataContext == status &&
+            Find<BossMonsterBreakablePartView>(bar) == null, "return rebuilds only missing rows");
+        model.Monster = null;
+        return [new(a), new(b), new(first), new(second), new(status)];
+    }
+
     private static void CheckMonsterSelection()
     {
         static WidgetSource Source(object item) => (WidgetSource)item;
@@ -129,6 +191,12 @@ internal static partial class Program
             foreach (string resource in new[] { "Colors/Scheme", "Icons", "Icons/General", "Themes/Base", "Styles" })
                 resources.Add(new ResourceDictionary { Source = new Uri(
                     $"pack://application:,,,/HunterPie.UI;component/Resources/{resource}.xaml") });
+            if (Environment.GetEnvironmentVariable("HUNTERPIE_BAR_REPLAY") == "1")
+            {
+                parent.UnhookEvents();
+                ReplayBars(window, config);
+                return;
+            }
             if (Environment.GetEnvironmentVariable("HUNTERPIE_HUD_REPLAY") == null)
                 CheckTopmost(model);
             var view = new MonstersView { DataContext = model };
@@ -304,6 +372,17 @@ internal static partial class Program
             roster.Remove(broken);
             parent.HookEvents();
             Check(FullBar(), "clean retry after attachment failure");
+            parent.UnhookEvents();
+            var retired = CheckDetailRows(window, view);
+            // Keep the widget alive while WPF drains binding work and releases
+            // the last target. Detached rows must not own the previous models.
+            for (int i = 0; i < 3 && retired.Any(item => item.IsAlive); i++)
+            {
+                Pump(30);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+            Check(retired.All(item => !item.IsAlive), "reused controls release targets, parts and statuses");
         }
         finally
         {
