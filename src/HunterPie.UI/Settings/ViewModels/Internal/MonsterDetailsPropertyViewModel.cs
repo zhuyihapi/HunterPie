@@ -37,6 +37,6 @@ public class MonsterDetailsPropertyViewModel(
             bodyNavigator: bodyNavigator
         );
 
-        bodyNavigator.Navigate(vm);
+        bodyNavigator.Push(vm);
     }
 }

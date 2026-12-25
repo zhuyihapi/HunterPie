@@ -128,6 +128,7 @@ internal static partial class Program
         CheckGameSessions();
         CheckSidebar();
         CheckLocalToast();
+        CheckNavigation();
         CheckOverlay();
         CheckHudTiming();
         CheckMonsterSelection();

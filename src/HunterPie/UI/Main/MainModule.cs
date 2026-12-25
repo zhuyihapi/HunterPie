@@ -15,7 +15,6 @@ internal class MainModule : IDependencyModule
             .WithSingle<MainBodyViewModel>()
             .WithSingle<MainBodyNavigator>()
             .WithSingle<MainViewModel>()
-            .WithSingle<MainNavigator>()
             .WithSingle<NavigatorController>()
             .WithSingle(static (r) =>
                 new MainView(
