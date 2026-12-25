@@ -34,6 +34,12 @@ The hunts followed different routes, and only the earlier recording used allocat
 | Wilds monster discovery across 20 simulated scans of 700 repeatedly rejected candidates | 3,500 of 14,000 possible checks (75% fewer) |
 | 233 rapid settings edits | 1 disk write, preserving the final value |
 
+## Codebase simplification
+
+- **Online services.** After [removing the updater, accounts and other online features](https://github.com/zhuyihapi/HunterPie/pull/48), we deleted the remaining Poogie client, remote notification and patch notes screens, and obsolete settings. That [follow-up cleanup](https://github.com/zhuyihapi/HunterPie/issues/69#issuecomment-8027148269) reduced production source by 4,597 lines (5.62%).
+- **Game sessions.** Game exit, startup failure and client shutdown share [one cleanup path](https://github.com/zhuyihapi/HunterPie/pull/80) that waits for active scans to finish before releasing widgets, event handlers and hotkeys.
+- **Navigation.** The sidebar and main window [share one ordered list of buttons](https://github.com/zhuyihapi/HunterPie/pull/90). [Navigation history](https://github.com/zhuyihapi/HunterPie/pull/91) keeps the parent page only while a nested editor is open, so returning preserves unsaved settings.
+
 ## Getting started
 
 Download one Windows x64 ZIP from [Releases](https://github.com/zhuyihapi/HunterPie/releases), extract it to a new writable folder outside Windows Temp and run `HunterPie.exe`.
