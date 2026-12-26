@@ -26,6 +26,7 @@ internal static partial class Program
             items.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.Status == BindingStatus.Active,
             "Sidebar binding shares the shell collection");
 
+        CheckRecordingModes();
         int changes = 0;
         body.PropertyChanged += (_, e) =>
         {

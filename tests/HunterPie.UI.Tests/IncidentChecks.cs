@@ -94,6 +94,7 @@ internal static partial class Program
         string first = Directory.GetDirectories(exports).Single();
         JsonElement Manifest(string path) =>
             JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(path, "manifest.json")));
+        CheckSummary(File.ReadAllLines(Path.Combine(first, "summary.csv")), log.TraceOverride);
         var partial = Manifest(first);
         Check(partial.GetProperty("HistoryUnavailable").GetBoolean() &&
             partial.GetProperty("FollowUpTruncated").GetBoolean() &&
@@ -101,7 +102,9 @@ internal static partial class Program
             File.ReadAllLines(Path.Combine(first, "events.csv")).Last().EndsWith(",Candidate,MagicUnavailable,1") &&
             !clock.Running && !log.CanMark, "both partial boundaries and no delayed recording");
 
+        log.TraceOnStart.Value = true;
         string active = StartRecording(log);
+        log.TraceOnStart.Value = false;
         void Sample(string method)
         {
             Measurements(new(method, TimeSpan.FromMilliseconds(2), null, false, false));
@@ -143,6 +146,7 @@ internal static partial class Program
         Check(!full.GetProperty("IntervalCoverage").GetProperty("UncertainTail").GetBoolean(),
             "exact endpoint has complete aggregate coverage");
         string[] Rows(string stream) => File.ReadAllLines(Path.Combine(second, stream + ".csv"));
+        CheckSummary(Rows("summary"), true);
         Check(Rows("scans").Skip(1).Select(r => r.Split(',')[2]).SequenceEqual(new[] { "LeftEdge", "Middle", "RightEdge" })
             && Rows("summary").Count(r => r.StartsWith("utc,")) == 1 &&
             Rows("events")[0] == EventCsv.Legacy &&

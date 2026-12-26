@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:textBox="clr-namespace:HunterPie.UI.Controls.TextBox;assembly=HunterPie.UI"
+             xmlns:markup="clr-namespace:HunterPie.UI.Architecture.Markup;assembly=HunterPie.UI"
              xmlns:diagnostics="clr-namespace:HunterPie.UI.Diagnostics;assembly=HunterPie.UI"
              xmlns:viewer="clr-namespace:HunterPie.UI.Controls.Viewer;assembly=HunterPie.UI"
              xmlns:buttons="clr-namespace:HunterPie.UI.Controls.Buttons;assembly=HunterPie.UI"
@@ -139,6 +140,37 @@
                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                            ToolTip="{x:Static diagnostics:PerformanceLog.Folder}"/>
             </DockPanel>
+            <WrapPanel x:Name="RecordingModes" Margin="6,0,6,4" Visibility="{Binding IsRecording, Converter={StaticResource ShowWhenTrue}}">
+                <TextBlock Margin="0,0,16,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Text" Value="{markup:Localization '//Strings/Client/Settings/Setting[@Id=&quot;DEV_HUD_TRACE_OFF&quot;]'}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsTracing}" Value="True">
+                                    <Setter Property="Text" Value="{markup:Localization '//Strings/Client/Settings/Setting[@Id=&quot;DEV_HUD_TRACE_ON&quot;]'}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Margin="0,0,16,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Text" Value="{markup:Localization '//Strings/Client/Settings/Setting[@Id=&quot;DEV_ALLOCATIONS_OFF&quot;]'}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsProfiling}" Value="True">
+                                    <Setter Property="Text" Value="{markup:Localization '//Strings/Client/Settings/Setting[@Id=&quot;DEV_ALLOCATIONS_ON&quot;]'}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </WrapPanel>
+            <TextBlock Margin="6,0,6,4" TextWrapping="Wrap"
+                       Visibility="{Binding TraceOverride, Converter={StaticResource ShowWhenTrue}}">
+                <Run Text="{markup:Localization '//Strings/Client/Settings/Setting[@Id=&quot;DEV_HUD_TRACE_OVERRIDE&quot;]'}"/>
+                <Run Text="(HUNTERPIE_GAP_TRACE=1)"/>
+            </TextBlock>
             <TextBlock Text="{Binding IncidentStatus}" TextWrapping="Wrap"/>
             <TextBlock Text="{Binding ProfileError}" TextWrapping="Wrap">
                 <TextBlock.Style>

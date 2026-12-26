@@ -18,7 +18,8 @@ internal static partial class Program
             CheckIncidents(folder.CreateSubdirectory("incidents").FullName);
             CheckWildsWidgetVisibility();
             CheckWildsRecording(folder.CreateSubdirectory("wilds").FullName);
-            CheckRotation(folder.CreateSubdirectory("rotation").FullName);
+            CheckRotation(folder.CreateSubdirectory("rotation").FullName, false);
+            CheckRotation(folder.CreateSubdirectory("trace-rotation").FullName, true);
             CheckUtf8Boundary(folder.CreateSubdirectory("utf8").FullName);
             CheckFullRecording(folder.CreateSubdirectory("active").FullName);
             CheckRetention(folder.CreateSubdirectory("age").FullName, true, false);
@@ -67,12 +68,14 @@ internal static partial class Program
         return rows.ToArray();
     }
 
-    private static void CheckRotation(string folder)
+    private static void CheckRotation(string folder, bool trace)
     {
         var clock = new RecordingClock();
         var limits = RecordingLimits.Default with { SegmentBytes = 100 };
         var log = new PerformanceLog(clock, limits: limits, folder: folder);
+        log.TraceOnStart.Value = trace;
         string path = StartRecording(log);
+        log.TraceOnStart.Value = !trace;
         for (int window = 1; window <= 2; window++)
         {
             log.Profile(true);
@@ -90,6 +93,7 @@ internal static partial class Program
         }
         StopTwice(log);
         var summary = Reassemble(path, "summary");
+        CheckSummary([File.ReadLines(path).First(), .. summary], trace || log.TraceOverride);
         var scans = Reassemble(path, "scans");
         Check(summary.Length == 7 && summary.Take(6).Select(row => row.Split(',')[12])
             .SequenceEqual(Enumerable.Range(1, 6).Select(i => $"{i}.000")) &&

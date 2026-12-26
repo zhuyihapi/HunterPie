@@ -1,5 +1,6 @@
 using HunterPie.Core.Client.Configuration.Overlay;
 using HunterPie.Core.Game.Enums;
+using HunterPie.UI.Diagnostics;
 using HunterPie.UI.Overlay.Widgets.Monster.ViewModels;
 using HunterPie.UI.Overlay.Widgets.Monster.Views;
 using System;
@@ -46,8 +47,23 @@ internal static partial class Program
         var maxima = new double[120];
         BossMonsterViewModel expected = null;
         int staleFill = 0;
+        string mode = Environment.GetEnvironmentVariable("HUNTERPIE_BAR_DEBUG");
+        PerformanceLog log = null;
+        void Layout(object sender, EventArgs args) => log.GapTiming?.Layout();
+        if (mode != null)
+        {
+            if (mode is not ("ordinary" or "trace"))
+                throw new ArgumentException("HUNTERPIE_BAR_DEBUG must be ordinary or trace");
+            log = new PerformanceLog { TraceOnStart = mode == "trace" };
+            StartRecording(log);
+            if (log.IsTracing != (mode == "trace") || log.IsProfiling)
+                throw new InvalidOperationException("Unexpected recording mode. Clear HUNTERPIE_GAP_TRACE.");
+            if (log.IsTracing)
+                view.LayoutUpdated += Layout;
+        }
         void Frame(object sender, EventArgs args)
         {
+            log?.RecordFrame(((RenderingEventArgs)args).RenderingTime);
             long now = Stopwatch.GetTimestamp();
             if (previous != 0)
             {
@@ -80,6 +96,7 @@ internal static partial class Program
                     model.Monster = null;
                     Pump(35);
                 }
+                log?.RecordScan(TimeSpan.Zero);
                 a.Health = 80 - i % 10;
                 b.Health = 40 - i % 10;
                 expected = steady || i % 2 == 0 ? a : b;
@@ -119,13 +136,28 @@ internal static partial class Program
         try
         {
             Run("cold", 1, false);
+            var cpu = Environment.CpuUsage.TotalTime;
+            long bytes = GC.GetTotalAllocatedBytes(true);
+            long start = Stopwatch.GetTimestamp();
             Run("steady", 60, true);
             Run("warm", 60, false);
+            if (log != null)
+            {
+                double seconds = Stopwatch.GetElapsedTime(start).TotalSeconds;
+                double pct = 100 * (Environment.CpuUsage.TotalTime - cpu).TotalSeconds / seconds / Environment.ProcessorCount;
+                double rate = (GC.GetTotalAllocatedBytes(true) - bytes) / seconds / 1048576;
+                Console.WriteLine(FormattableString.Invariant($"DEBUG,{mode},{seconds:F3},{pct:F3},{rate:F3}"));
+            }
             Console.WriteLine("PASS correct part and status contexts");
         }
         finally
         {
             CompositionTarget.Rendering -= Frame;
+            if (log != null)
+            {
+                view.LayoutUpdated -= Layout;
+                StopTwice(log);
+            }
             model.Monster = null;
             model.Monsters.Clear();
             foreach (var monster in new[] { a, b })

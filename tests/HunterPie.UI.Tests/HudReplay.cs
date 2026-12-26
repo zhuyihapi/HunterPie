@@ -31,16 +31,38 @@ internal static partial class Program
         try
         {
             Environment.SetEnvironmentVariable("HUNTERPIE_GAP_TRACE", "1");
-            StartRecording(log);
+            string path = StartRecording(log);
+            Check(log.TraceOverride && log.IsTracing && !log.TraceOnStart.Value, "override leaves preference off");
+            Environment.SetEnvironmentVariable("HUNTERPIE_GAP_TRACE", null);
             CheckLayout(true, "visible widget traces layout");
+            var frames = new HashSet<TimeSpan>();
+            void Frame(object sender, EventArgs args) => frames.Add(((RenderingEventArgs)args).RenderingTime);
+            CompositionTarget.Rendering += Frame;
+            try
+            {
+                Until(() => frames.Count >= 3, "visible widget rendered distinct frames");
+            }
+            finally
+            {
+                CompositionTarget.Rendering -= Frame;
+            }
+            widget.Hide();
+            int hidden = layouts();
+            Pump(30);
+            Check(layouts() == hidden, "hidden widget suspends trace layout");
+            widget.Show();
+            CheckLayout(true, "visible widget resumes tracing");
             Task drain = log.Stop();
             Until(() => gate.Entered, "final recording write held");
             Check(!drain.IsCompleted, "writer still draining");
             CheckLayout(false, "visible widget detaches during drain");
             gate.Release();
             Until(() => log.Status == idle, "recording finished");
+            CheckSummary(System.IO.File.ReadAllLines(path), true, requireFrame: true);
             CheckLayout(false, "visible widget stays detached after finish");
+            log.TraceOnStart.Value = true;
             StartRecording(log);
+            Check(!log.TraceOverride && log.IsTracing, "saved preference works without override");
             CheckLayout(true, "visible widget traces layout again after restart");
         }
         finally
@@ -58,7 +80,7 @@ internal static partial class Program
         using var gate = new WriteGate();
         var log = new PerformanceLog(open: file => new TestWriter(file, gate.Block));
         int layouts = 0;
-        var widget = new WidgetView(log, (_, _) => layouts++) { ShowActivated = false };
+        var widget = new WidgetView(log, (_, _) => { layouts++; log.GapTiming?.Layout(); }) { ShowActivated = false };
         widget.PART_Content.ClearValue(System.Windows.Controls.ContentControl.ContentTemplateProperty);
         widget.DataContext = context;
         var timer = (DispatcherTimer)widget.GetType().GetField("_topmost",

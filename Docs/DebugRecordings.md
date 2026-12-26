@@ -4,6 +4,17 @@ Debug is off by default. In Settings, select **Debug** to record and **Logs** to
 
 **Client → Development → Profile allocations when Debug starts** is on by default. Starting Debug, including a queued restart, begins one 30-minute capture. Turn the switch off before starting for ordinary Debug with lower overhead and smaller logs. The saved preference affects the next recording only. Launching HunterPie starts neither recording nor profiling.
 
+## HUD capture checklist
+
+1. Open **Client → Development**. Turn **Profile allocations when Debug starts** off. Leave allocation sampling off throughout both ordinary and traced HUD runs. If it started, stop Debug and make a fresh recording.
+2. Leave **Trace HUD update gaps** off for an ordinary comparison. Enable it for a separate diagnostic replay with the same widgets, polling rate and route. This preference defaults to off.
+3. Select **Debug**. Check the HUD tracing and allocation sampling indicators. Keep a widget visible and reproduce the gap. Select **Mark incident** if needed, then **Stop**.
+4. Check the summary header under **Logs**. Ordinary recordings have 29 columns. Traced recordings have 36, including `callback_max_ms`. Use the [marker guide](WildsWindows.md#four-member-hud-investigation-81) for interpretation. Keep trace runs separate from ordinary performance claims. See the [paired replay overhead measurements](HudReplay.md#debug-tracing-overhead-97).
+
+The saved switches apply when a recording starts, including a queued restart. Editing them during recording leaves the current session unchanged. `HUNTERPIE_GAP_TRACE=1` forces tracing even with the switch off. The override is shown in Settings and never changes the saved preference. To remove it, relaunch without that variable. Neither tracing nor sampling starts Debug at launch.
+
+## Recording controls
+
 While recording, Settings shows elapsed time and the output folder. Select **Profile allocations** to start a capture manually. **Renew** resets the countdown to 30 minutes in the same window. **End profile** or expiry detaches the listener and keeps Debug running. Starting again creates a new numbered file. Changing quests preserves the recording and countdown. **Stop** ends both.
 
 When Wilds uses damage history, Stop queues aggregate `Wilds history` lines for the local application log (Info level). Delivery is best effort. Only the latest waiting batch is retained while a batch is being written. Logging failures or application exit can drop summaries without affecting recording files. Local and remote slots count only player fallbacks. NPC slots count direct reads in candidate order. A separate count covers rejected NPCs skipped before reading history. No member names or addresses are recorded in these totals.

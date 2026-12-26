@@ -123,6 +123,8 @@ internal static partial class Program
         if (Environment.GetEnvironmentVariable("HUNTERPIE_BAR_REPLAY") == "1" ||
             int.TryParse(Environment.GetEnvironmentVariable("HUNTERPIE_HUD_REPLAY"), out _))
         {
+            if (Environment.GetEnvironmentVariable("HUNTERPIE_BAR_DEBUG") != null)
+                new HunterPie.Internal.Initializers.MapperFactoryInitializer().Init().GetAwaiter().GetResult();
             CheckMonsterSelection();
             return;
         }

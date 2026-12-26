@@ -1,6 +1,6 @@
 # Wilds performance windows
 
-Use the [#5 reference](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-7994916722) at 02617e60 and the [eight-member workload](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-7996935583) separately. Clear **Profile allocations when Debug starts** and record an ordinary Debug session per warmed Release run. Alternate at least three runs of each build with matched hardware, route, duration, monster and party counts, polling, visible widgets, chart history, DPI, cap and recording settings. Start a fresh recording after warm-up. Verify the final completion marker in the [recording index](DebugRecordings.md) and keep all segments together.
+Use the [#5 reference](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-7994916722) at 02617e60 and the [eight-member workload](https://github.com/zhuyihapi/HunterPie/issues/5#issuecomment-7996935583) separately. Clear **Trace HUD update gaps** and **Profile allocations when Debug starts** and record an ordinary Debug session per warmed Release run. Alternate at least three runs of each build with matched hardware, route, duration, monster and party counts, polling, visible widgets, chart history, DPI, cap and recording settings. Start a fresh recording after warm-up. Verify the final completion marker in the [recording index](DebugRecordings.md) and keep all segments together.
 
 Run from the checkout with Python 3.14 or later. Python 3.14 is the minimum version for validation. Earlier versions are outside the test scope. Pass the first summary CSV for each run of **one build and one route**. Repeat with the other build. The offline tool prints JSON locally, with runs in argument order and minimum, median and maximum for comparable scalar fields. Check durations and coverage before comparing spreads.
 
@@ -39,13 +39,13 @@ Check both <1% strictly above 100 ms and p99 <=90 ms, together with CPU <1.8%,
 mean scan <2.5 ms, pause <5 ms/s and the #5 allocation gates. Empty samples
 have null percentiles. These are WPF rendering-time intervals, not game frames.
 
-For a separate diagnostic run, set `$env:HUNTERPIE_GAP_TRACE = '1'` before
-starting HunterPie and turn on Debug recording. Remove the variable before
-launching ordinary runs. On builds with **Profile allocations when Debug starts**
-(#83), clear it **before** starting Debug for both trace and ordinary comparisons.
+For a separate diagnostic run, enable **Client → Development → Trace HUD update gaps**
+before starting Debug. Follow the [capture checklist](DebugRecordings.md#hud-capture-checklist).
+The environment override `HUNTERPIE_GAP_TRACE=1` also enables tracing.
+Check that it is absent before ordinary runs.
 Keep allocation profiling off throughout. Ending a profile leaves allocation
 files behind and the four-member analysis rejects the entire session. Start a
-fresh recording with the switch off if profiling started. Each summary adds
+fresh recording with the switch off if profiling started. Each traced summary adds
 one snapshot for the longest monotonic callback interval (`callback_max_ms`).
 The other six fields are milliseconds from the same recording-local stopwatch
 origin. Subtract the gap from `callback_end_ms` to locate its start. Compare
