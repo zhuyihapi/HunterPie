@@ -71,6 +71,7 @@ public partial class MainView : Window
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
+        if (Keyboard.FocusedElement is Controls.Buttons.Keybinding) return;
         if (e.KeyboardDevice.IsKeyDown(Key.LeftCtrl) && e.KeyboardDevice.IsKeyDown(Key.R))
             App.Restart();
     }

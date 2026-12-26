@@ -11,7 +11,7 @@
                 mc:Ignorable="d">
     <Border BorderThickness="1"
             BorderBrush="{StaticResource Gray}"
-            CornerRadius="5"
+            CornerRadius="7"
             Background="{StaticResource Gray@300}">
         <StackPanel>
             <TextBlock FontFamily="{StaticResource Font.Default}"

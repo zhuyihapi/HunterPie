@@ -5,9 +5,9 @@
 	<!--  Grays  -->
 	<SolidColorBrush x:Key="Gray">#3a3e40</SolidColorBrush>
 	<SolidColorBrush x:Key="Gray@50">#24282b</SolidColorBrush>
-	<SolidColorBrush x:Key="Gray@100">#202427</SolidColorBrush>
-	<SolidColorBrush x:Key="Gray@200">#1d2022</SolidColorBrush>
-	<SolidColorBrush x:Key="Gray@300">#191c1e</SolidColorBrush>
+	<SolidColorBrush x:Key="Gray@100">#1E2125</SolidColorBrush>
+	<SolidColorBrush x:Key="Gray@200">#16181B</SolidColorBrush>
+	<SolidColorBrush x:Key="Gray@300">#101214</SolidColorBrush>
 	<SolidColorBrush x:Key="Gray@400">#16181a</SolidColorBrush>
 	<SolidColorBrush x:Key="Gray@500">#121416</SolidColorBrush>
 	<SolidColorBrush x:Key="Gray@600">#0e1011</SolidColorBrush>
@@ -18,11 +18,11 @@
 	<!--  Whites  -->
 	<SolidColorBrush x:Key="White">#ffffff</SolidColorBrush>
 	<SolidColorBrush x:Key="White@50">#e9eaea</SolidColorBrush>
-	<SolidColorBrush x:Key="White@100">#d3d4d5</SolidColorBrush>
+	<SolidColorBrush x:Key="White@100">#F0F1F3</SolidColorBrush>
 	<SolidColorBrush x:Key="White@200">#bdbfbf</SolidColorBrush>
-	<SolidColorBrush x:Key="White@300">#a7a9aa</SolidColorBrush>
+	<SolidColorBrush x:Key="White@300">#C4CAD2</SolidColorBrush>
 	<SolidColorBrush x:Key="White@400">#929495</SolidColorBrush>
-	<SolidColorBrush x:Key="White@500">#7c7e80</SolidColorBrush>
+	<SolidColorBrush x:Key="White@500">#9CA3AE</SolidColorBrush>
 	<SolidColorBrush x:Key="White@600">#66696b</SolidColorBrush>
 	<SolidColorBrush x:Key="White@700">#505355</SolidColorBrush>
 
@@ -143,7 +143,7 @@
 	</LinearGradientBrush>
 
 	<SolidColorBrush x:Key="Brushes.HunterPie.Accent.Solid"
-	                 Color="#0d76ef" />
+	                 Color="#E9B35A" />
 	<SolidColorBrush x:Key="Brushes.HunterPie.Accent.Opacity"
 	                 Color="{markup:BrushColor Brush={StaticResource Brushes.HunterPie.Accent.Solid},
 	                                           Opacity=0.2}" />
