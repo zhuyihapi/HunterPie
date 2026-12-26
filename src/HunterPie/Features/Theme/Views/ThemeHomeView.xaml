@@ -35,7 +35,18 @@
                                                ExploreDataTemplate="{StaticResource Internal.ExploreTabTemplate}"
                                                InstalledDataTemplate="{StaticResource Internal.InstalledTabTemplate}"/>
     </UserControl.Resources>
-    <Grid>
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="6,4,6,16">
+            <TextBlock x:Name="Heading" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,14" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
+            <UniformGrid Columns="3" x:Name="Swatches" Height="92"/>
+            <WrapPanel Margin="0,10">
+                <ComboBox x:Name="Fonts" Width="160" Margin="4"/>
+                <CheckBox x:Name="Compact" VerticalAlignment="Center" Margin="12" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
+                <CheckBox x:Name="Motion" VerticalAlignment="Center" Margin="12" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
+                <TextBlock x:Name="Feedback" VerticalAlignment="Center" Foreground="{DynamicResource Brushes.HunterPie.Accent}"/>
+            </WrapPanel>
+            <TextBlock Text="HUD" FontSize="16" Margin="4,12,4,0" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
+        </StackPanel>
         <TabControl ItemsSource="{Binding Tabs, Mode=OneTime}"
                     d:ItemsSource="{d:SampleData ItemCount=2}"
                     SelectedIndex="0"
@@ -43,5 +54,5 @@
                     ContentTemplateSelector="{StaticResource ThemeTabTemplateSelector}"
                     Background="{DynamicResource Brushes.HunterPie.Background.Tertiary}"
                     BorderThickness="0"/>
-    </Grid>
+    </DockPanel>
 </UserControl>

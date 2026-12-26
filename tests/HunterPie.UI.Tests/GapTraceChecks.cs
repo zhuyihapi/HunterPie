@@ -13,7 +13,7 @@ internal static partial class Program
         var resources = System.Windows.Application.Current.Resources.MergedDictionaries;
         int initial = resources.Count;
         AddWidgetResources();
-        var view = new HunterPie.Features.Settings.Views.SettingsView();
+        var view = new HunterPie.UI.Logging.Views.ConsoleView();
         while (resources.Count > initial)
             resources.RemoveAt(resources.Count - 1);
         var modes = (System.Windows.Controls.WrapPanel)view.FindName("RecordingModes");

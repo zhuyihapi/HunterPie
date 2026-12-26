@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.ObjectModel;
 using System.Text;
+using HunterPie.Core.Client;
+using HunterPie.UI.Settings.ViewModels.Internal;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -40,12 +42,18 @@ public partial class Keybinding : UserControl
             or Key.LWin or Key.RWin)
             return;
 
+        if (key == Key.Escape)
+        {
+            Keyboard.ClearFocus();
+            return;
+        }
+        ToolTip = null;
         Keys.Clear();
 
         if (key == Key.Delete)
         {
             Keys.Add("None");
-            SetValue(HotKeyProperty, "None");
+            SetCurrentValue(HotKeyProperty, "None");
             return;
         }
 
@@ -70,7 +78,18 @@ public partial class Keybinding : UserControl
 
         Keys.Add(key.ToString());
         _ = shortcutText.Append(key.ToString());
-        SetValue(HotKeyProperty, shortcutText.ToString());
+        string combo = shortcutText.ToString();
+        var overlay = ClientConfig.Config.Overlay;
+        if (DataContext is KeybindingPropertyViewModel vm && (
+            (vm.KeyBinding != overlay.ToggleDesignMode && overlay.ToggleDesignMode.KeyCombo == combo) ||
+            (vm.KeyBinding != overlay.ToggleVisibility && overlay.ToggleVisibility.KeyCombo == combo)))
+        {
+            OnLoaded(this, e);
+            ToolTip = "⚠ " + combo;
+            Keys.Add("⚠");
+            return;
+        }
+        SetCurrentValue(HotKeyProperty, combo);
     }
 
     private void OnClick(object sender, EventArgs e) => Focus();

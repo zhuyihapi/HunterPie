@@ -224,9 +224,9 @@
     <Style x:Key="Widgets.Classes.InsectGlaive"
            TargetType="{x:Type UserControl}"/>
     <!-- Constants -->
-    <system:Double x:Key="Widgets.Background.Opacity">0.8</system:Double>
+    <system:Double x:Key="Widgets.Background.Opacity">0.86</system:Double>
 
-    <SolidColorBrush x:Key="Brushes.Overlay.DesignMode.Border">#50FFFFFF</SolidColorBrush>
+    <SolidColorBrush x:Key="Brushes.Overlay.DesignMode.Border">#B3E9B35A</SolidColorBrush>
 
     <!-- Overlay Colors -->
     <!-- Abnormality -->
@@ -365,12 +365,12 @@
 
     <!-- Monster Widget -->
     <SolidColorBrush x:Key="Brushes.Widgets.Monster.Health.Default"
-                     Color="{markup:BrushColor Brush={StaticResource Blue}}"/>
+                     Color="#60D9B1"/>
     <SolidColorBrush x:Key="Brushes.Widgets.Monster.Health.Default.Background" 
-                     Color="{markup:BrushColor Brush={StaticResource Blue@400}}"/>
+                     Color="#184438"/>
 
     <SolidColorBrush x:Key="Brushes.Widgets.Monster.Stamina.Default" 
-                     Color="{markup:BrushColor Brush={StaticResource Yellow}}"/>
+                     Color="#E9B35A"/>
 
     <LinearGradientBrush x:Key="Brushes.Widgets.Monster.Health.Enraged" EndPoint="1,1" StartPoint="0,1">
         <GradientStop Color="#d42c2c"/>
@@ -378,16 +378,16 @@
     </LinearGradientBrush>
 
     <SolidColorBrush x:Key="Brushes.Widgets.Monster.Part.Default.Foreground"
-                     Color="{markup:BrushColor Brush={StaticResource Blue}}"/>
+                     Color="#96B6CD"/>
 
     <SolidColorBrush x:Key="Brushes.Widgets.Monster.Part.Breakable.Foreground" 
-                     Color="{markup:BrushColor Brush={StaticResource Yellow}}"/>
+                     Color="#E9B35A"/>
 
     <SolidColorBrush x:Key="Brushes.Widgets.Monster.Part.Severable.Foreground"
-                         Color="{markup:BrushColor Brush={StaticResource Red}}"/>
+                         Color="#EA907B"/>
 
     <SolidColorBrush x:Key="Brushes.Widgets.Monster.Part.Broken.Foreground"
-                     Color="#71717A"/>
+                     Color="#849197"/>
 
     <SolidColorBrush x:Key="Brushes.Widgets.Monster.Part.Qurio.Foreground"
                          Color="{markup:BrushColor Brush={StaticResource Pink@50}}"/>

@@ -15,4 +15,7 @@ public record ConfigurationCategory(
     string Icon,
     string CategoryGroup,
     ObservableCollection<ConfigurationGroup> Groups
-);
+)
+{
+    public object? Source { get; init; }
+}

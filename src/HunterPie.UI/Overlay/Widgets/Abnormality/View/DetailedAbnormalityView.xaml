@@ -105,7 +105,7 @@
             <TextBlock Grid.Row="0"
                        Text="{Binding Name, Mode=OneWay, Converter={StaticResource AbnormalityNameConverter}}"
                        d:Text="Abnormality Name"
-                       Foreground="{StaticResource White@500}"
+                       Foreground="{StaticResource White@300}"
                        FontWeight="Medium"
                        FontSize="13"
                        TextTrimming="CharacterEllipsis"/>
