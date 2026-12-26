@@ -41,6 +41,26 @@ class WildsWindowsTest(unittest.TestCase):
         self.assertEqual(result["gap_windows"], 1)
         self.assertEqual(result["gaps_without_pause"], 1)
 
+    def test_optional_trace_columns_leave_ordinary_metrics_unchanged(self):
+        prefix = ("utc game render_mode wpf_tier interval_ms cpu_pct working_set_mib private_mib allocated_mib "
+                  "gc_pause_ms ui_delay_max_ms scan_count scan_avg_ms scan_max_ms settings_hits settings_misses "
+                  "settings_max_ms monster_count party_size gc0 gc1 gc2 config_writes dispatcher_ms "
+                  "overlay_intervals overlay_avg_ms overlay_max_ms").split()
+        trace = ("callback_max_ms callback_end_ms last_scan_ms probe_enqueue_ms probe_start_ms "
+                 "last_layout_ms last_series_ms").split()
+        results = []
+        for markers in ([], trace):
+            header = prefix + markers + ["method_name_losses", "coalesced_ticks"]
+            rows = [dict.fromkeys(header, 0) | sample(i, overlay_max_ms=gap)
+                    for i, gap in [(1, 101), (2, 25)]]
+            if markers:
+                rows[1]["callback_max_ms"] = 149
+            self.write(rows[:1])
+            self.write(rows[1:], ".part000002")
+            results.append(report(self.path, "five"))
+        self.assertEqual(results[0]["gap_windows"], 1)
+        self.assertEqual(*results)
+
     def test_weights_and_rotated_summary(self):
         self.write([sample(1), sample(2, monster_count=4), sample(3)])
         self.write([sample(5, interval_ms=2000, cpu_pct=5, scan_count=10, scan_avg_ms=5,

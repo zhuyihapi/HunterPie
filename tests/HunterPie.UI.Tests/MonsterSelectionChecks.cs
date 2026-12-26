@@ -124,6 +124,14 @@ internal static partial class Program
         return [new(a), new(b), new(first), new(second), new(status)];
     }
 
+    private static void AddWidgetResources()
+    {
+        var resources = Application.Current.Resources.MergedDictionaries;
+        foreach (string resource in new[] { "Colors/Scheme", "Icons", "Icons/General", "Themes/Base", "Styles" })
+            resources.Add(new ResourceDictionary { Source = new Uri(
+                $"pack://application:,,,/HunterPie.UI;component/Resources/{resource}.xaml") });
+    }
+
     private static void CheckMonsterSelection()
     {
         static WidgetSource Source(object item) => (WidgetSource)item;
@@ -188,9 +196,7 @@ internal static partial class Program
         {
             var localization = GameStub.Create<ILocalizationRepository>(_ => false);
             DependencyContainer.SetRegistry(GameStub.Create<IDependencyRegistry>(_ => localization));
-            foreach (string resource in new[] { "Colors/Scheme", "Icons", "Icons/General", "Themes/Base", "Styles" })
-                resources.Add(new ResourceDictionary { Source = new Uri(
-                    $"pack://application:,,,/HunterPie.UI;component/Resources/{resource}.xaml") });
+            AddWidgetResources();
             if (Environment.GetEnvironmentVariable("HUNTERPIE_BAR_REPLAY") == "1")
             {
                 parent.UnhookEvents();

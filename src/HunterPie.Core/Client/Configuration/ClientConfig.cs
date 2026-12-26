@@ -67,6 +67,9 @@ public class ClientConfig : ISettings
 
     [ConfigurationProperty("DEV_PROFILE_ALLOCATIONS_ON_DEBUG_START", group: CommonConfigurationGroups.DEVELOPMENT)]
     public Observable<bool> ProfileAllocationsOnDebugStart { get; set; } = true;
+
+    [ConfigurationProperty("DEV_TRACE_HUD_GAPS", group: CommonConfigurationGroups.DEVELOPMENT)]
+    public Observable<bool> TraceHudGaps { get; set; } = false;
     #endregion
 
     // Keep both persisted keys compatible with existing profiles and their WPF bindings.

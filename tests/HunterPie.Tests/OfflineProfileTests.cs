@@ -35,6 +35,21 @@ public class OfflineProfileTests
     }
 
     [TestMethod]
+    public void HudTraceIsOptInAndSurvivesReload()
+    {
+        var config = new V5Config();
+        var trace = config.Client.TraceHudGaps;
+        Assert.IsFalse(trace.Value);
+        trace.Value = true;
+        string saved = Save(config);
+        trace.Value = false;
+        JsonProvider.Populate(saved, config);
+        Assert.AreSame(trace, config.Client.TraceHudGaps);
+        Assert.IsTrue(trace.Value);
+        Assert.IsTrue(config.Client.ProfileAllocationsOnDebugStart.Value);
+    }
+
+    [TestMethod]
     public void ShippedSettingsCanBeMergedIntoEnglishCatalog()
     {
         static string[] Settings(string file) => XDocument.Load(file).Root!
@@ -50,10 +65,17 @@ public class OfflineProfileTests
 
         foreach (string file in Directory.EnumerateFiles(folder, "*.xml"))
         {
-            var profile = XDocument.Load(file).Root!.Element("Client")!.Element("Settings")!
-                .Elements("Setting").Single(s => s.Attribute("Id")!.Value == "DEV_PROFILE_ALLOCATIONS_ON_DEBUG_START");
-            Assert.IsFalse(string.IsNullOrWhiteSpace(profile.Attribute("String")?.Value));
-            Assert.IsFalse(string.IsNullOrWhiteSpace(profile.Attribute("Description")?.Value));
+            var settings = XDocument.Load(file).Root!.Element("Client")!.Element("Settings")!.Elements("Setting");
+            foreach (string id in new[] { "DEV_PROFILE_ALLOCATIONS_ON_DEBUG_START", "DEV_TRACE_HUD_GAPS" })
+            {
+                var setting = settings.Single(s => s.Attribute("Id")!.Value == id);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(setting.Attribute("String")?.Value));
+                Assert.IsFalse(string.IsNullOrWhiteSpace(setting.Attribute("Description")?.Value));
+            }
+            foreach (string id in new[] { "DEV_HUD_TRACE_ON", "DEV_HUD_TRACE_OFF", "DEV_HUD_TRACE_OVERRIDE",
+                         "DEV_ALLOCATIONS_ON", "DEV_ALLOCATIONS_OFF" })
+                Assert.IsFalse(string.IsNullOrWhiteSpace(settings.Single(s => s.Attribute("Id")!.Value == id)
+                    .Attribute("String")?.Value));
             string[] unmatched = Settings(file).Except(english).ToArray();
             Assert.AreEqual(0, unmatched.Length, $"{Path.GetFileName(file)}: {string.Join(", ", unmatched)}");
         }

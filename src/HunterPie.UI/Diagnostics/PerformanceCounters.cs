@@ -13,7 +13,7 @@ namespace HunterPie.UI.Diagnostics;
 
 #nullable enable
 
-internal sealed class PerformanceCounters
+internal sealed class PerformanceCounters(bool traceGaps = false)
 {
     private struct Totals
     {
@@ -43,7 +43,7 @@ internal sealed class PerformanceCounters
     private long _frames;
     private double _frameMs, _frameMax;
 
-    internal GapTrace? Trace { get; } = Environment.GetEnvironmentVariable("HUNTERPIE_GAP_TRACE") == "1"
+    internal GapTrace? Trace { get; } = traceGaps
         ? new(Dispatcher.CurrentDispatcher) : null;
 
     public string Columns => "gc0,gc1,gc2,config_writes,dispatcher_ms,overlay_intervals,overlay_avg_ms,overlay_max_ms,"

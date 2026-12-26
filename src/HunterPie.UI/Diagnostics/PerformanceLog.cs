@@ -44,9 +44,14 @@ public sealed class PerformanceLog : Bindable
 
     public static PerformanceLog Current { get; } = new()
     {
-        ProfileOnStart = ClientConfig.Config.Client.ProfileAllocationsOnDebugStart
+        ProfileOnStart = ClientConfig.Config.Client.ProfileAllocationsOnDebugStart,
+        TraceOnStart = ClientConfig.Config.Client.TraceHudGaps
     };
     public Observable<bool> ProfileOnStart { get; internal init; } = false;
+    public Observable<bool> TraceOnStart { get; internal init; } = false;
+    private static bool TraceForced => Environment.GetEnvironmentVariable("HUNTERPIE_GAP_TRACE") == "1";
+    public bool TraceOverride { get; private set => SetValue(ref field, value); } = TraceForced;
+    public bool IsTracing { get; private set => SetValue(ref field, value); }
     public static string Folder => ClientInfo.GetPathFor("PerformanceLogs");
     public string Status { get; private set => SetValue(ref field, value); } = Idle;
     public bool IsRecording { get; private set => SetValue(ref field, value); }
@@ -187,7 +192,9 @@ public sealed class PerformanceLog : Bindable
         Session session;
         try
         {
-            session = new Session(this, name, new RecordingStore(OutputFolder, id, _clock, _limits, _open));
+            TraceOverride = TraceForced;
+            session = new Session(this, TraceOverride || TraceOnStart.Value, name,
+                new RecordingStore(OutputFolder, id, _clock, _limits, _open));
             _session = session;
             session.Attach();
             Completion = Task.Run(session.WriteAsync);
@@ -210,6 +217,7 @@ public sealed class PerformanceLog : Bindable
                 _dispatcher.BeginInvoke(() => Finish(session, error));
         }, TaskScheduler.Default);
         Status = name;
+        IsTracing = session.Counters.Trace != null;
         IsRecording = true;
         CanMark = true;
         if (ProfileOnStart.Value)
@@ -238,6 +246,7 @@ public sealed class PerformanceLog : Bindable
             CanMark = false;
             session.Detach();
             IsRecording = false;
+            IsTracing = false;
             if (!HasError)
                 Status = $"Finishing {session.Name}";
         }
@@ -279,6 +288,7 @@ public sealed class PerformanceLog : Bindable
         CanMark = false;
         _session = null;
         IsRecording = false;
+        IsTracing = false;
         if (error != null)
         {
             RestartPending = false;
@@ -396,7 +406,7 @@ public sealed class PerformanceLog : Bindable
         }
     }
 
-    private sealed class Session(PerformanceLog owner, string name, RecordingStore store)
+    private sealed class Session(PerformanceLog owner, bool traceGaps, string name, RecordingStore store)
     {
         public string Name { get; } = name;
         private readonly DispatcherTimer _heartbeat = new(DispatcherPriority.Background);
@@ -412,7 +422,7 @@ public sealed class PerformanceLog : Bindable
         private double _lag, _scanTotal, _scanMax, _settingsMax;
         private long _scans, _hits, _misses;
 
-        public PerformanceCounters Counters { get; } = new();
+        public PerformanceCounters Counters { get; } = new(traceGaps);
         private readonly WildsTrace _wilds = new(owner._clock);
         public WildsWidgetProbe? Probe { get; private set; }
 

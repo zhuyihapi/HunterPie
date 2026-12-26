@@ -52,3 +52,53 @@ Stage means a different numeric stage observed by the same view. A fresh view st
 Keep WPF and existing XAML themes. The p99 ranges overlap and the pilot can allocate more. These results do not isolate WPF as the source of in-game stalls. Leave snapshots opt-in. Unset the probe and restart for ordinary binding. Topmost maintenance is independent and can be reverted in WidgetView alone. A Direct2D, DirectWrite and DirectComposition prototype would add another text and animation path plus device recovery, DPI and theme compatibility work. Revisit only after live profiling isolates material WPF cost. Require matched frame caps, size, animation and text quality, transparent click-through, topmost, mixed DPI, recovery and a WPF fallback.
 
 World, Rise and Wilds remain untested live. For each game run game-only, then 15 seconds idle, attached hidden, static and multi-widget combat. Use at least three warmed alternating pairs for each isolated change. Match build, hardware, game version, scene, resolution, refresh, cap, polling, theme, widgets, render mode, and recording settings. Separate solo and eight-member Wilds. Confirm target transitions, HP, damage, expiry, detach and reconnect. Compare duration-weighted CPU, private memory trend, allocated MiB/s, GC pauses, heartbeat, completed scans/s and independent GPU and frame telemetry against the gates above. Keep first-show outliers visible alongside steady and full-window comparisons. Publish only sanitized aggregates.
+
+## Debug tracing overhead (#97)
+
+Run the [same Release replay](BarReplay.md) in a fresh process for each mode.
+Leave `HUNTERPIE_GAP_TRACE` unset. The driver uses an isolated recorder with
+allocation sampling disabled. The test-only variable below selects the saved
+preference for this recorder. It does not change client settings.
+
+```powershell
+dotnet build tests/HunterPie.UI.Tests -c Release
+$exe = 'tests/HunterPie.UI.Tests/bin/Release/net10.0-windows/HunterPie.UI.Tests.dll'
+$env:HUNTERPIE_BAR_REPLAY = '1'
+$env:HUNTERPIE_BAR_LISTS = 'both'
+try {
+    foreach ($pair in 1..3) {
+        foreach ($mode in 'ordinary', 'trace') {
+            $env:HUNTERPIE_BAR_DEBUG = $mode
+            dotnet $exe > "$mode-$pair.log"
+            if ($LASTEXITCODE) { throw 'Replay failed' }
+        }
+    }
+} finally {
+    Remove-Item Env:HUNTERPIE_BAR_REPLAY, Env:HUNTERPIE_BAR_LISTS, Env:HUNTERPIE_BAR_DEBUG
+}
+```
+
+The DEBUG row reports elapsed seconds, process CPU normalized to all logical
+processors and process allocation rate over the 60 steady and 60 switching
+updates after cold selection. Read warm p95 and callback maxima with
+`python Scripts/bar_replay.py ordinary-1.log trace-1.log`. The recorder receives
+one synthetic scan completion per update and WPF rendering callbacks from
+one visible view. Only trace mode adds a layout listener and dispatcher probes.
+There are no real game reads, damage series updates or independent GPU timings.
+
+| Pair | Mode | Seconds | CPU % | MiB/s | Warm p95 ms | Warm max gap ms |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | Ordinary | 24.363 | 2.004 | 9.724 | 21.25 | 47.34 |
+| 1 | Trace | 24.421 | 2.121 | 9.701 | 20.76 | 51.46 |
+| 2 | Ordinary | 24.223 | 2.071 | 9.767 | 21.23 | 48.45 |
+| 2 | Trace | 24.327 | 2.017 | 9.738 | 19.68 | 56.55 |
+| 3 | Ordinary | 24.342 | 1.967 | 9.718 | 20.32 | 53.22 |
+| 3 | Trace | 24.421 | 2.003 | 9.748 | 18.17 | 60.49 |
+
+Mean CPU rose from 2.014% to 2.047% (+0.033 percentage points). Mean
+allocation rate changed from 9.736 to 9.729 MiB/s. Both differences were
+smaller than the run-to-run spread. The maximum warm callback gap was higher
+with tracing in all three pairs. All 75 traced summary rows contained a
+positive callback gap and a layout marker. These short paired runs do not
+establish live multiplayer overhead. Keep traced captures separate from
+ordinary HUD comparisons.
