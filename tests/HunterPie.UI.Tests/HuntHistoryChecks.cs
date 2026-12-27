@@ -52,7 +52,7 @@ internal static partial class Program
             Set(m, "IsMyself", i == 0);
             Set(m, "Weapon", new[] { Weapon.Longsword, Weapon.Bow, Weapon.Hammer, Weapon.DualBlades, Weapon.None }[i]);
             Set(m, "Type", i == 4 ? MemberType.Pet : MemberType.Player);
-            Set(m, "Damage", new[] { 34410, 28870, 21260, 11830, 3630 }[i]);
+            Set(m, "Damage", 0);
             return m;
         }).ToArray();
         Set(party, "Members", members);
@@ -60,6 +60,17 @@ internal static partial class Program
         {
             tracker.InitializeAsync(context).GetAwaiter().GetResult();
             Raise(game, "OnQuestStart", quest);
+            int[] totals = [34410, 28870, 21260, 11830, 3630];
+            for (int tick = 1; tick <= 250; tick++)
+            {
+                for (int j = 0; j < members.Length; j++)
+                {
+                    double progress = (tick + 5 * Math.Sin(tick * Math.PI / 25) + 2 * Math.Sin(tick * Math.PI / 10 + j)) / 250;
+                    Set(members[j], "Damage", tick == 250 ? totals[j] : Math.Clamp((int)(totals[j] * progress), 0, totals[j]));
+                    Raise(members[j], "OnDamageDealt", members[j]);
+                }
+                Raise(game, "OnTimeElapsedChange", new TimeElapsedChangeEventArgs(false, tick * 2));
+            }
             Set(members[1], "Damage", 0);
             Raise(members[1], "OnDamageDealt", members[1]);
             Raise(party, "OnMemberLeave", members[1]);
@@ -72,6 +83,9 @@ internal static partial class Program
         Check(h.Total == 100000 && h.Dps(h.Total) == 200 && h.Members.Length == 5 && h.Members[1].Damage == 28870,
             "all contributions survive counter reset, departure and archive reload");
         Check(archive.LoadAsync(GameProcessType.MonsterHunterRise).Result.Length == 0, "separate hunt archives");
+        Check(h.Timeline.Length == 251 && h.Timeline[^1].Values.Sum() == h.Total, "team timeline survives reload and departure");
+        var dps = HuntHistoryView.Series(h.Timeline, h.Members.Length, true);
+        Check(Math.Abs(dps[0][15] - (h.Timeline[15].Values.Sum() - h.Timeline[10].Values.Sum()) / 10.0) < .001, "rolling team DPS");
         body.Navigate(6);
         pump();
         Check(body.Workspace.Content is HuntHistoryView, "history navigation");
@@ -79,14 +93,26 @@ internal static partial class Program
         body.Workspace.Content = view;
         pump();
         Until(() => view.Ring.Children.Count == 5, "one arc per contributor");
-        var empty = h with { Name = "Balahara", Ended = h.Ended.AddMinutes(12), Result = QuestStatus.Quit, Members = [], Seconds = 0 };
+        var empty = h with { Name = "Balahara", Ended = h.Ended.AddMinutes(12), Result = QuestStatus.Quit, Members = [], Seconds = 0, Timeline = null };
         archive.Append(type, empty).Wait();
         Until(() => view.Hunts.Items.Count == 2, "refresh on hunt end");
         view.Hunts.SelectedIndex = 0;
         Check(view.Ring.Children.Count == 0 && empty.Dps(0) == 0 && empty.Share(0) == 0, "empty hunt");
+        Check(view.Plot.Visibility == Visibility.Collapsed, "old hunts have no fabricated curve");
         view.Search.Text = "hunter b";
         Check(view.Hunts.Items.Count == 1 && view.Rows.Children.Count == 11, "member filter preserves team");
         view.Search.Clear();
+        pump();
+        view.Mode.SelectedIndex = 1;
+        view.Inspect(double.PositiveInfinity);
+        Check(view.Readout.Text.Contains(h.Total.ToString("N0")), "cumulative curve ends at team total");
+        view.Mode.SelectedIndex = 0;
+        view.Compare.IsChecked = true;
+        view.Compare.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        pump();
+        Check(view.Plot.Children.OfType<System.Windows.Shapes.Polyline>().Count() == 6, "team and all five member curves");
+        Check(view.Plot.ActualWidth < body.ActualWidth - 420, "chart fits detail panel");
+        view.Inspect(view.Plot.ActualWidth * .68);
         pump();
         if (Environment.GetEnvironmentVariable("HUNTERPIE_STUDIO") == "1")
         {

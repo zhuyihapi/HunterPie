@@ -20,6 +20,7 @@ internal sealed class QuestTrackerService : IContextInitializer, IDisposable
     private IQuest? _quest;
     private readonly Dictionary<IPartyMember, Contribution> _team = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<IPartyMember> _observed = new(ReferenceEqualityComparer.Instance);
+    private readonly List<(double Time, Contribution[] Team)> _samples = [];
     private Task _pending = Task.CompletedTask;
     internal HuntArchive Archive { get; init; } = HuntArchive.Local;
 
@@ -28,6 +29,7 @@ internal sealed class QuestTrackerService : IContextInitializer, IDisposable
         Dispose();
         _game = context.Game;
         _type = context.Process.Type;
+        _game.OnTimeElapsedChange += Tick;
         _game.OnQuestStart += Start;
         _game.OnQuestEnd += End;
         _game.Player.Party.OnMemberJoin += Join;
@@ -44,6 +46,40 @@ internal sealed class QuestTrackerService : IContextInitializer, IDisposable
         _quest = quest;
         foreach (var member in _game.Player.Party.Members)
             Join(null, member);
+        Sample(_game.TimeElapsed);
+    }
+
+    private void Tick(object? sender, TimeElapsedChangeEventArgs e) => Sample(e.TimeElapsed);
+
+    private void Sample(double time)
+    {
+        if (_quest == null || !double.IsFinite(time) || time < 0) return;
+        lock (_team)
+        {
+            if (_quest == null || _samples.Count >= 3600 ||
+                (_samples.Count > 0 && time - _samples[^1].Time < 2)) return;
+            // Contributions are immutable. Keep references until the final roster is known.
+            _samples.Add((time, _team.Values.ToArray()));
+        }
+    }
+
+    private DamageSample[]? Timeline(Contribution[] roster, double duration)
+    {
+        var points = new List<DamageSample>();
+        foreach (var (time, team) in _samples)
+        {
+            if (time >= duration) break;
+            var values = new int[roster.Length];
+            foreach (var m in team)
+            {
+                int i = Array.FindIndex(roster, r => r.Slot == m.Slot && r.Type == m.Type && r.Name == m.Name);
+                if (i >= 0) values[i] = Math.Max(values[i], m.Damage);
+            }
+            points.Add(new(time, values));
+        }
+        if (points.Count < 2) return null;
+        points.Add(new(duration, roster.Select(m => m.Damage).ToArray()));
+        return points.ToArray();
     }
 
     private void Join(object? sender, IPartyMember member)
@@ -85,21 +121,24 @@ internal sealed class QuestTrackerService : IContextInitializer, IDisposable
         try
         {
             Contribution[] snapshot;
+            DamageSample[]? timeline;
+            double duration = Math.Max(0, e.TimeElapsed.TotalSeconds);
             lock (_team)
             {
                 foreach (var member in _observed) Damage(null, member);
-                snapshot = _team.Values.ToArray();
+                snapshot = _team.Values.GroupBy(m => (m.Slot, m.Type, m.Name))
+                    .Select(group => group.OrderByDescending(m => m.Damage).First())
+                    .OrderByDescending(m => m.Damage).ThenBy(m => m.Slot).ToArray();
+                timeline = Timeline(snapshot, duration);
             }
             bool hide = ClientConfigHelper.GetOverlayConfigFrom(_type).DamageMeterWidget.ShouldBlurNames.Value;
-            var members = snapshot.GroupBy(m => (m.Slot, m.Type, m.Name))
-                .Select(group => group.OrderByDescending(m => m.Damage).First())
-                .OrderByDescending(m => m.Damage).ThenBy(m => m.Slot)
+            var members = snapshot
                 .Select(m => hide ? m with { Name = "" } : m).ToArray();
             string name = _quest.Name;
             if (string.IsNullOrWhiteSpace(name))
                 name = string.Join(" · ", _game.Monsters.Select(m => m.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().Take(3));
             _pending = Archive.Append(_type, new Hunt(DateTimeOffset.UtcNow, _quest.Id, name,
-                _quest.Stars, e.Status, Math.Max(0, e.TimeElapsed.TotalSeconds), _quest.Deaths, members));
+                _quest.Stars, e.Status, duration, _quest.Deaths, members, timeline));
         }
         finally { Clear(); }
     }
@@ -113,6 +152,7 @@ internal sealed class QuestTrackerService : IContextInitializer, IDisposable
             observed = _observed.ToArray();
             _observed.Clear();
             _team.Clear();
+            _samples.Clear();
         }
         foreach (var member in observed) member.OnDamageDealt -= Damage;
     }
@@ -120,6 +160,7 @@ internal sealed class QuestTrackerService : IContextInitializer, IDisposable
     public void Dispose()
     {
         if (_game == null) return;
+        _game.OnTimeElapsedChange -= Tick;
         _game.OnQuestStart -= Start;
         _game.OnQuestEnd -= End;
         _game.Player.Party.OnMemberJoin -= Join;

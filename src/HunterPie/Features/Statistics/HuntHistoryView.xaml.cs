@@ -21,17 +21,17 @@ public partial class HuntHistoryView : UserControl
 {
     private static readonly string[] Texts = (System.IO.Path.GetFileNameWithoutExtension(ClientConfig.Config.Client.Language.Current)?.ToLowerInvariant() switch
     {
-        "zh-cn" => "狩猎历史|全队伤害|成员|总伤害|占比|成功|失败|退出|已结束|暂无狩猎记录。完成狩猎后会自动保存在本机。|没有匹配的狩猎|未采集到伤害数据|无法读写本地记录|猎人|随从|支援猎人|搜索狩猎或成员",
-        "zh-tw" => "狩獵歷史|全隊傷害|成員|總傷害|佔比|成功|失敗|退出|已結束|尚無紀錄。完成狩獵後會自動儲存。|無符合的狩獵|未取得傷害資料|無法存取紀錄|獵人|隨從|支援獵人|搜尋狩獵或成員",
-        "ja-jp" => "狩猟履歴|総ダメージ|メンバー|ダメージ|割合|成功|失敗|離脱|終了|完了した狩猟がここに表示されます。|該当なし|ダメージなし|履歴エラー|ハンター|オトモ|サポート|狩猟・メンバー検索",
-        "ko-kr" => "사냥 기록|팀 피해량|멤버|피해량|비율|성공|실패|이탈|종료|완료한 사냥이 여기에 표시됩니다.|결과 없음|피해 정보 없음|기록 오류|헌터|동반자|서포트|사냥 또는 멤버 검색",
-        "de-de" => "Jagdverlauf|Teamschaden|Team|Schaden|Anteil|Erfolg|Fehlschlag|Verlassen|Beendet|Hier erscheinen abgeschlossene Jagden.|Keine Treffer|Keine Schadensdaten|Verlauf nicht verfügbar|Jäger|Palico|Begleiter|Jagd oder Mitglied suchen",
-        "es-es" or "es-mx" => "Historial|Daño de equipo|Grupo|Daño|Cuota|Éxito|Fallo|Salida|Fin|Aquí aparecerán las cacerías terminadas.|Sin resultados|Daño no disponible|Historial no disponible|Cazador|Camarada|Apoyo|Buscar cacería o miembro",
-        "fr-fr" => "Historique|Dégâts du groupe|Équipe|Dégâts|Part|Succès|Échec|Départ|Fin|Les chasses terminées apparaîtront ici.|Aucun résultat|Dégâts indisponibles|Historique indisponible|Chasseur|Palico|Soutien|Chercher une chasse ou un membre",
-        "it-it" => "Cronologia|Danni squadra|Membri|Danni|Quota|Successo|Fallita|Uscita|Fine|Qui appariranno le cacce concluse.|Nessun risultato|Danni non disponibili|Cronologia non disponibile|Cacciatore|Compagno|Supporto|Cerca caccia o membro",
-        "pt-br" => "Histórico|Dano da equipe|Membros|Dano|Parte|Sucesso|Falha|Saída|Fim|As caçadas concluídas aparecerão aqui.|Sem resultados|Dano indisponível|Histórico indisponível|Caçador|Amigato|Apoio|Buscar caçada ou membro",
-        "ru-ru" => "История охот|Урон группы|Группа|Урон|Доля|Успех|Провал|Выход|Конец|Здесь появятся завершённые охоты.|Нет совпадений|Нет данных об уроне|История недоступна|Охотник|Палико|Помощник|Найти охоту или участника",
-        _ => "Hunt history|Team damage|Members|Damage|Share|Cleared|Failed|Left|Ended|No hunts yet. Completed hunts will appear here.|No matches|Damage unavailable|Local history unavailable|Hunter|Pet|Companion|Search hunts or members"
+        "zh-cn" => "狩猎历史|全队伤害|成员|总伤害|占比|成功|失败|退出|已结束|暂无狩猎记录。完成狩猎后会自动保存在本机。|没有匹配的狩猎|未采集到伤害数据|无法读写本地记录|猎人|随从|支援猎人|搜索狩猎或成员|暂无时间采样",
+        "zh-tw" => "狩獵歷史|全隊傷害|成員|總傷害|佔比|成功|失敗|退出|已結束|尚無紀錄。完成狩獵後會自動儲存。|無符合的狩獵|未取得傷害資料|無法存取紀錄|獵人|隨從|支援獵人|搜尋狩獵或成員|尚無時間取樣",
+        "ja-jp" => "狩猟履歴|総ダメージ|メンバー|ダメージ|割合|成功|失敗|離脱|終了|完了した狩猟がここに表示されます。|該当なし|ダメージなし|履歴エラー|ハンター|オトモ|サポート|狩猟・メンバー検索|時系列データなし",
+        "ko-kr" => "사냥 기록|팀 피해량|멤버|피해량|비율|성공|실패|이탈|종료|완료한 사냥이 여기에 표시됩니다.|결과 없음|피해 정보 없음|기록 오류|헌터|동반자|서포트|사냥 또는 멤버 검색|시간별 데이터 없음",
+        "de-de" => "Jagdverlauf|Teamschaden|Team|Schaden|Anteil|Erfolg|Fehlschlag|Verlassen|Beendet|Hier erscheinen abgeschlossene Jagden.|Keine Treffer|Keine Schadensdaten|Verlauf nicht verfügbar|Jäger|Palico|Begleiter|Jagd oder Mitglied suchen|Keine Zeitreihe",
+        "es-es" or "es-mx" => "Historial|Daño de equipo|Grupo|Daño|Cuota|Éxito|Fallo|Salida|Fin|Aquí aparecerán las cacerías terminadas.|Sin resultados|Daño no disponible|Historial no disponible|Cazador|Camarada|Apoyo|Buscar cacería o miembro|Sin datos temporales",
+        "fr-fr" => "Historique|Dégâts du groupe|Équipe|Dégâts|Part|Succès|Échec|Départ|Fin|Les chasses terminées apparaîtront ici.|Aucun résultat|Dégâts indisponibles|Historique indisponible|Chasseur|Palico|Soutien|Chercher une chasse ou un membre|Pas de courbe disponible",
+        "it-it" => "Cronologia|Danni squadra|Membri|Danni|Quota|Successo|Fallita|Uscita|Fine|Qui appariranno le cacce concluse.|Nessun risultato|Danni non disponibili|Cronologia non disponibile|Cacciatore|Compagno|Supporto|Cerca caccia o membro|Nessuna serie temporale",
+        "pt-br" => "Histórico|Dano da equipe|Membros|Dano|Parte|Sucesso|Falha|Saída|Fim|As caçadas concluídas aparecerão aqui.|Sem resultados|Dano indisponível|Histórico indisponível|Caçador|Amigato|Apoio|Buscar caçada ou membro|Sem série temporal",
+        "ru-ru" => "История охот|Урон группы|Группа|Урон|Доля|Успех|Провал|Выход|Конец|Здесь появятся завершённые охоты.|Нет совпадений|Нет данных об уроне|История недоступна|Охотник|Палико|Помощник|Найти охоту или участника|Нет данных графика",
+        _ => "Hunt history|Team damage|Members|Damage|Share|Cleared|Failed|Left|Ended|No hunts yet. Completed hunts will appear here.|No matches|Damage unavailable|Local history unavailable|Hunter|Pet|Companion|Search hunts or members|No timeline recorded"
     }).Split('|');
 
     internal static string Label => Texts[0];
@@ -56,6 +56,7 @@ public partial class HuntHistoryView : UserControl
         _archive = archive ?? HuntArchive.Local;
         InitializeComponent();
         Heading.Text = Label;
+        SetupPlot();
         SizeChanged += (_, _) =>
         {
             bool narrow = ActualWidth < 760;
@@ -109,6 +110,7 @@ public partial class HuntHistoryView : UserControl
     private void Show(Entry entry)
     {
         var h = entry.Hunt;
+        DrawPlot();
         Result.Text = $"{entry.Result}    ·    {h.Ended.LocalDateTime:g}";
         Title.Text = entry.Title;
         Metadata.Text = $"★ {h.Stars}      ◷ {entry.Duration}      ☠ {h.Deaths}      #{h.Id}";

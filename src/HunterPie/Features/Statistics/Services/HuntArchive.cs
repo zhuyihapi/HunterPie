@@ -13,8 +13,10 @@ namespace HunterPie.Features.Statistics.Services;
 
 internal record Contribution(string Name, int Slot, MemberType Type, Weapon Weapon, int Damage, bool Self);
 
+internal record DamageSample(double Seconds, int[] Values);
+
 internal record Hunt(DateTimeOffset Ended, int Id, string Name, int Stars, QuestStatus Result,
-    double Seconds, int Deaths, Contribution[] Members)
+    double Seconds, int Deaths, Contribution[] Members, DamageSample[]? Timeline = null)
 {
     [JsonIgnore]
     public long Total => Members.Sum(m => (long)m.Damage);
