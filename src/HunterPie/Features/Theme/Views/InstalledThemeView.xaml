@@ -110,8 +110,8 @@
                                                 Image="{DynamicResource Icons.Folder}"/>
                                 </buttons:Button>
 
-                                <buttons:Switch Click="OnEnableTheme"
-                                                IsActive="{Binding IsEnabled, Mode=OneWay}"/>
+                                <CheckBox Style="{DynamicResource Obsidian.Switch}" Click="OnEnableTheme" AutomationProperties.Name="{Binding Name}"
+                                                IsChecked="{Binding IsEnabled, Mode=OneWay}"/>
                             </StackPanel>
                         </Grid>
                     </Border>

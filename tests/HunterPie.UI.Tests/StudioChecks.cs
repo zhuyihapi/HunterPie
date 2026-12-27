@@ -132,5 +132,66 @@ internal static partial class Program
         Pump();
         Check(body.Rail.Width.Value == 56, "compact width");
         window.Close();
+        CheckChoiceStyles();
+    }
+
+    private static void CheckChoiceStyles()
+    {
+        var samples = new StackPanel();
+        foreach (int palette in new[] { 2, 1, 0 })
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var host = new Window { Content = row, Width = 620, Height = 100, Left = -10000,
+                Top = -10000, ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None };
+            new ClientAppearance(palette).Apply(host);
+            host.SetResourceReference(Window.BackgroundProperty, "Brushes.HunterPie.Background.Secondary");
+            row.VerticalAlignment = VerticalAlignment.Center;
+            row.Margin = new Thickness(16,0,0,0);
+            foreach (bool toggle in new[] { false, true })
+            {
+                foreach (bool? value in new bool?[] { false, true, null })
+                {
+                    var choice = new CheckBox { Content = value == null ? (toggle ? "Disabled" : "Partial") :
+                        value.Value ? "On" : "Off", Margin = new Thickness(6), IsChecked = value ?? (toggle ? true : null),
+                        IsEnabled = !toggle || value != null };
+                    if (toggle) choice.SetResourceReference(FrameworkElement.StyleProperty, "Obsidian.Switch");
+                    row.Children.Add(choice);
+                }
+            }
+            host.Show();
+            host.UpdateLayout();
+            foreach (CheckBox choice in row.Children)
+            {
+                var mark = choice.Template.FindName("Mark", choice) as FrameworkElement;
+                var partial = choice.Template.FindName("Partial", choice) as FrameworkElement;
+                var knob = choice.Template.FindName("Knob", choice) as FrameworkElement;
+                if (mark != null)
+                    Check(mark.IsVisible == (choice.IsChecked == true) && partial?.IsVisible == (choice.IsChecked == null),
+                        "check and partial selection marks");
+                else
+                    Check(knob?.HorizontalAlignment == (choice.IsChecked == true ? HorizontalAlignment.Right : HorizontalAlignment.Left),
+                        "switch position tracks checked state");
+                if (!choice.IsEnabled) Check(choice.Opacity < 1, "disabled switch dimmed");
+            }
+            if (Environment.GetEnvironmentVariable("HUNTERPIE_STUDIO") == "1")
+            {
+                var image = new RenderTargetBitmap(500, 84, 96, 96, PixelFormats.Pbgra32);
+                image.Render(host);
+                samples.Children.Add(new Image { Source = image });
+            }
+            host.Close();
+        }
+        if (samples.Children.Count > 0)
+        {
+            samples.Measure(new Size(500, 252));
+            samples.Arrange(new Rect(0, 0, 500, 252));
+            samples.UpdateLayout();
+            var bitmap = new RenderTargetBitmap(500, 252, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(samples);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var file = File.Create(Path.Combine(AppContext.BaseDirectory, "choices.png"));
+            encoder.Save(file);
+        }
     }
 }

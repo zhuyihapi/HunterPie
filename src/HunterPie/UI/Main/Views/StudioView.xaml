@@ -44,35 +44,12 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <StackPanel Orientation="Horizontal">
-                            <Border x:Name="Pill" Background="{DynamicResource Brushes.HunterPie.Border}" Padding="3" Width="30" CornerRadius="10">
-                                <Ellipse x:Name="Dot" HorizontalAlignment="Left" Fill="White" Width="11" Height="11"/>
-                            </Border>
-                            <ContentPresenter VerticalAlignment="Center" Margin="6,0,0,0"/>
-                        </StackPanel>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Dot" Property="HorizontalAlignment" Value="Right"/>
-                                <Setter TargetName="Dot" Property="Fill" Value="#17191C"/>
-                                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Brushes.HunterPie.Accent}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </UserControl.Resources>
     <DockPanel Margin="16,10,16,16">
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <TextBlock x:Name="Title" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" Margin="3,0,20,0"/>
             <Button x:Name="Edit"/>
-            <CheckBox x:Name="Hud" Margin="16,0" Content="HUD" VerticalAlignment="Center"/>
+            <CheckBox Style="{DynamicResource Obsidian.Switch}" x:Name="Hud" Margin="16,0" Content="HUD" VerticalAlignment="Center"/>
             <WrapPanel x:Name="Actions">
                 <Button x:Name="Undo" ToolTip="Ctrl + Z" Content="↶"/>
                 <Button x:Name="Redo" ToolTip="Ctrl + Y" Content="↷"/>
@@ -86,7 +63,7 @@
             <ComboBox x:Name="Slot" Width="90" Margin="3" VerticalContentAlignment="Center"/>
             <Button x:Name="Save"/>
             <Button x:Name="LoadSlot"/>
-            <CheckBox x:Name="Snap" IsChecked="True" VerticalAlignment="Center" Margin="12,0"/>
+            <CheckBox Style="{DynamicResource Obsidian.Switch}" x:Name="Snap" IsChecked="True" VerticalAlignment="Center" Margin="12,0"/>
             <Slider x:Name="Zoom" Minimum="1" Maximum="3" Width="94" VerticalAlignment="Center" ToolTip="Zoom"/>
             <TextBlock x:Name="Status" Margin="10,0" VerticalAlignment="Center"/>
         </WrapPanel>
@@ -100,8 +77,8 @@
                     <Button x:Name="Details" Margin="2,10"/>
                     <StackPanel x:Name="Fields">
                         <WrapPanel>
-                            <CheckBox x:Name="EnabledBox" Margin="4,6"/>
-                            <CheckBox x:Name="Locked" Margin="4,6"/>
+                            <CheckBox Style="{DynamicResource Obsidian.Switch}" x:Name="EnabledBox" Margin="4,6"/>
+                            <CheckBox Style="{DynamicResource Obsidian.Switch}" x:Name="Locked" Margin="4,6"/>
                         </WrapPanel>
                         <UniformGrid Columns="2">
                             <DockPanel Margin="4">

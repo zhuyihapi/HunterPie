@@ -41,8 +41,8 @@
             <UniformGrid Columns="3" x:Name="Swatches" Height="92"/>
             <WrapPanel Margin="0,10">
                 <ComboBox x:Name="Fonts" Width="160" Margin="4"/>
-                <CheckBox x:Name="Compact" VerticalAlignment="Center" Margin="12" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
-                <CheckBox x:Name="Motion" VerticalAlignment="Center" Margin="12" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
+                <CheckBox Style="{DynamicResource Obsidian.Switch}" x:Name="Compact" VerticalAlignment="Center" Margin="12" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
+                <CheckBox Style="{DynamicResource Obsidian.Switch}" x:Name="Motion" VerticalAlignment="Center" Margin="12" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
                 <TextBlock x:Name="Feedback" VerticalAlignment="Center" Foreground="{DynamicResource Brushes.HunterPie.Accent}"/>
             </WrapPanel>
             <TextBlock Text="HUD" FontSize="16" Margin="4,12,4,0" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>

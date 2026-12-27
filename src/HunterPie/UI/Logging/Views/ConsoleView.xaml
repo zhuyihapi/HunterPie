@@ -126,7 +126,7 @@
             </StackPanel>
         </Border>
         <DockPanel DockPanel.Dock="Top" Margin="4,6">
-            <CheckBox x:Name="Follow" DockPanel.Dock="Right" Margin="12,0" VerticalAlignment="Center" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}" IsChecked="True"/>
+            <CheckBox Style="{DynamicResource Obsidian.Switch}" x:Name="Follow" DockPanel.Dock="Right" Margin="12,0" VerticalAlignment="Center" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}" IsChecked="True"/>
             <ComboBox x:Name="Level" DockPanel.Dock="Right" Margin="8,0" Width="110"/>
             <TextBox x:Name="Filter" Padding="6"/>
         </DockPanel>

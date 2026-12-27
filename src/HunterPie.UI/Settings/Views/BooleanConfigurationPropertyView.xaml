@@ -26,10 +26,10 @@
                                              RequiresRestart="{Binding RequiresRestart, Mode=OneTime}"
                                              d:RequiresRestart="True"/>
 
-            <buttons:Switch Grid.Column="1"
+            <CheckBox Style="{DynamicResource Obsidian.Switch}" Grid.Column="1" AutomationProperties.Name="{Binding Name}"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Center"
-                            IsActive="{Binding Boolean.Value, Mode=TwoWay}"/>
+                            IsChecked="{Binding Boolean.Value, Mode=TwoWay}"/>
         </Grid>
     </effects:CursorHighLight>
 </UserControl>

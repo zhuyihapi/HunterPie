@@ -19,7 +19,7 @@
             </Grid>
         </DockPanel>
         <WrapPanel x:Name="Actions" DockPanel.Dock="Top" Margin="0,0,0,10">
-            <CheckBox x:Name="All" VerticalAlignment="Center" Margin="8,0,18,0" Click="ToggleAll"
+            <CheckBox x:Name="All" VerticalAlignment="Center" Margin="9,0,18,0" Click="ToggleAll"
                       Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
             <CheckBox x:Name="Current" VerticalAlignment="Center" Margin="0,0,18,0" Click="ToggleCurrent"
                       Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
@@ -45,7 +45,7 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <DockPanel>
-                                <CheckBox VerticalAlignment="Center" Margin="0,0,8,0" Click="ToggleEntry"
+                                <CheckBox VerticalAlignment="Center" Margin="0,0,4,0" Click="ToggleEntry"
                                           AutomationProperties.Name="{Binding Title}" IsChecked="{Binding Marked.Value, Mode=TwoWay}"/>
                                 <StackPanel Margin="2,5">
                                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
