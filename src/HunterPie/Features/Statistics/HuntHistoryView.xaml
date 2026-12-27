@@ -18,6 +18,19 @@
                     Foreground="{DynamicResource Brushes.HunterPie.Foreground.Tertiary}"/>
             </Grid>
         </DockPanel>
+        <WrapPanel x:Name="Actions" DockPanel.Dock="Top" Margin="0,0,0,10">
+            <CheckBox x:Name="All" VerticalAlignment="Center" Margin="8,0,18,0" Click="ToggleAll"
+                      Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
+            <CheckBox x:Name="Current" VerticalAlignment="Center" Margin="0,0,18,0" Click="ToggleCurrent"
+                      Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
+            <Button x:Name="Remove" Click="RemoveClicked" Style="{DynamicResource Obsidian.Action}"
+                    Foreground="{DynamicResource Brushes.HunterPie.Error}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE74D;" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="RemoveLabel"/>
+                </StackPanel>
+            </Button>
+        </WrapPanel>
         <TextBlock DockPanel.Dock="Top" x:Name="Warning" Foreground="{DynamicResource Brushes.HunterPie.Error}"/>
         <Grid>
             <TextBlock x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -26,15 +39,19 @@
                 <ComboBox DockPanel.Dock="Top" x:Name="Compact" Visibility="Collapsed" Margin="0,0,0,10" Height="34"
                           ItemsSource="{Binding ItemsSource, ElementName=Hunts}" DisplayMemberPath="Title"
                           SelectedItem="{Binding SelectedItem, ElementName=Hunts, Mode=TwoWay}"/>
-                <ListBox x:Name="Hunts" DockPanel.Dock="Left" Width="224" Margin="0,0,14,0"
+                <ListBox x:Name="Hunts" DockPanel.Dock="Left" Width="248" Margin="0,0,14,0"
                          Background="Transparent" BorderThickness="0" ItemContainerStyle="{DynamicResource Obsidian.Item}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel Margin="2,5">
-                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
-                                <TextBlock Text="{Binding Caption}" FontSize="12" Margin="0,6,0,0" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Secondary}"/>
-                            </StackPanel>
+                            <DockPanel>
+                                <CheckBox VerticalAlignment="Center" Margin="0,0,8,0" Click="ToggleEntry"
+                                          AutomationProperties.Name="{Binding Title}" IsChecked="{Binding Marked.Value, Mode=TwoWay}"/>
+                                <StackPanel Margin="2,5">
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                                    <TextBlock Text="{Binding Caption}" FontSize="12" Margin="0,6,0,0" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Secondary}"/>
+                                </StackPanel>
+                            </DockPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

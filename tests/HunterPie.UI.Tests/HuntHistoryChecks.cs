@@ -89,7 +89,8 @@ internal static partial class Program
         body.Navigate(6);
         pump();
         Check(body.Workspace.Content is HuntHistoryView, "history navigation");
-        var view = new HuntHistoryView(type, archive);
+        bool confirm = false;
+        var view = new HuntHistoryView(type, archive) { ConfirmRemoval = _ => confirm };
         body.Workspace.Content = view;
         pump();
         Until(() => view.Ring.Children.Count == 5, "one arc per contributor");
@@ -123,6 +124,45 @@ internal static partial class Program
             using var file = File.Create(Path.Combine(AppContext.BaseDirectory, "history.png"));
             encoder.Save(file);
         }
+        void Click(System.Windows.Controls.Primitives.ButtonBase button) =>
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        var box = Find<System.Windows.Controls.CheckBox>(view.Hunts);
+        box.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+        Click(box);
+        Check(view.Remove.IsEnabled && view.All.IsChecked == null, "one selected row enables deletion");
+        view.Search.Text = "Rey Dau";
+        Check(!view.Remove.IsEnabled, "search clears previous selection");
+        Click(view.All);
+        Check(view.Remove.IsEnabled && view.All.IsChecked == true, "select all matching hunts");
+        Click(view.Remove);
+        Check(archive.LoadAsync(type).Result.Length == 2, "cancel deletion");
+        confirm = true;
+        Click(view.Remove);
+        Until(() => view.Hunts.Items.Count == 0, "filtered delete");
+        view.Search.Clear();
+        Check(view.Hunts.Items.Count == 1 && !view.Remove.IsEnabled, "hidden hunt retained");
+        view.Current.IsChecked = true;
+        Click(view.Current);
+        Click(view.Remove);
+        Until(() => view.Hunts.Items.Count == 0, "delete current hunt");
+        var appData = dir.CreateSubdirectory("AppData");
+        var migrated = new HuntArchive(appData.FullName, dir.FullName);
+        // An actual old-format file has no record IDs.
+        var legacy = new { h.Ended, h.Id, h.Name, h.Stars, h.Result, h.Seconds, h.Deaths, h.Members, h.Timeline };
+        string source = Path.Combine(dir.FullName, $"{type}.v1.json");
+        string original = System.Text.Json.JsonSerializer.Serialize(new[] { legacy, legacy });
+        File.WriteAllText(source, original);
+        var old = migrated.LoadAsync(type).Result;
+        Check(old.Length == 2 && old[0].RecordId != old[1].RecordId, "import duplicate timestamps with unique keys");
+        var append = migrated.Append(type, empty);
+        migrated.DeleteAsync(type, old.Select(row => row.RecordId).ToArray()).Wait();
+        append.Wait();
+        Check(migrated.LoadAsync(type).Result.Single().Name == empty.Name, "new hunt survives queued delete");
+        migrated.DeleteAsync(type, migrated.LoadAsync(type).Result.Select(row => row.RecordId).ToArray()).Wait();
+        Check(new HuntArchive(appData.FullName, dir.FullName).LoadAsync(type).Result.Length == 0 &&
+            File.ReadAllText(source) == original, "no reimport after clear and legacy preserved");
+        foreach (var file in appData.GetFiles()) file.Delete();
+        appData.Delete();
         body.Navigate(0);
         pump();
         foreach (var file in dir.GetFiles()) file.Delete();
