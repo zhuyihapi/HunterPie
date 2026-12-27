@@ -5,6 +5,7 @@ using HunterPie.Core.Client.Configuration.Overlay;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -57,7 +58,7 @@ internal static partial class Program
         foreach (int route in new[] { 0, 1, 2, 3, 4, 5, 1 })
         {
             var sw = Stopwatch.StartNew();
-            Click((Button)body.WorkspaceLinks.Children[route]);
+            Click(body.WorkspaceLinks.Children.OfType<Button>().Single(b => Equals(b.CommandParameter, route)));
             Pump();
             if (route == 4)
             {
@@ -126,6 +127,7 @@ internal static partial class Program
             Check(((SolidColorBrush)body.FindResource("Brushes.HunterPie.Accent")).Color ==
                 ClientAppearance.Brush(palette, 7).Color, "switch client palette");
         }
+        CheckHuntHistory(body, Pump);
         window.Width = 640;
         Pump();
         Check(body.Rail.Width.Value == 56, "compact width");

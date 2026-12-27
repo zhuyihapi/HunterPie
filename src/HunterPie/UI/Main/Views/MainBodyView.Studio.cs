@@ -1,4 +1,5 @@
 using HunterPie.Core.Client;
+using HunterPie.Features.Statistics;
 using HunterPie.Core.Client.Configuration.Overlay;
 using HunterPie.Core.Settings;
 using HunterPie.Core.Domain.Enums;
@@ -27,20 +28,23 @@ public partial class MainBodyView
 
     private void SetupStudio()
     {
-        string[] glyphs = ["\uE80F", "\uE7C5", "\uECA5", "\uE790", "\uE9D9", "\uE713"];
+        string[] glyphs = ["\uE80F", "\uE7C5", "\uECA5", "\uE790", "\uE9D9", "\uE713", "\uE81C"];
+        string Destination(int i) => i == 6 ? HuntHistoryView.Label : T(i);
         for (int i = 0; i < glyphs.Length; i++)
         {
             int index = i;
             var row = new DockPanel { ClipToBounds = true };
             row.Children.Add(new TextBlock { Text = glyphs[i], Width = 42, TextAlignment = TextAlignment.Center,
                 FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 16, VerticalAlignment = VerticalAlignment.Center });
-            row.Children.Add(new TextBlock { Text = T(i), VerticalAlignment = VerticalAlignment.Center,
+            row.Children.Add(new TextBlock { Text = Destination(i), VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 14, Margin = new Thickness(4,0,6,0) });
-            var button = new Button { Content = row, Height = 40, Margin = new Thickness(6,2,6,2), ToolTip = T(i) };
+            var button = new Button { Content = row, Height = 40, Margin = new Thickness(6,2,6,2), ToolTip = Destination(i) };
             button.SetResourceReference(StyleProperty, "Obsidian.Navigation");
-            System.Windows.Automation.AutomationProperties.SetName(button, T(i));
+            System.Windows.Automation.AutomationProperties.SetName(button, Destination(i));
             button.Click += (_, _) => Navigate(index);
-            WorkspaceLinks.Children.Add(button);
+            if (i == 6) WorkspaceLinks.Children.Insert(1, button);
+            else WorkspaceLinks.Children.Add(button);
+            button.CommandParameter = index;
         }
 
         SearchCommands.Content = T(6) + "                         Ctrl + K";
@@ -65,7 +69,7 @@ public partial class MainBodyView
             Dispatcher.InvokeAsync(() =>
             {
                 ClosePalette();
-                if (_route < 3 || _route == 5) Navigate(_route);
+                if (_route < 3 || _route is 5 or 6) Navigate(_route);
             });
         };
         Unloaded += (_, _) => PerformanceLog.Current.GameAttached -= GameAttached;
@@ -120,10 +124,16 @@ public partial class MainBodyView
     internal async void Navigate(int route, int? tab = null, string? query = null)
     {
         _route = route;
-        for (int i = 0; i < WorkspaceLinks.Children.Count; i++)
-            ((Button)WorkspaceLinks.Children[i]).Tag = i == route;
-        Workspace.Visibility = route < 3 ? Visibility.Visible : Visibility.Collapsed;
-        Page.Visibility = route < 3 ? Visibility.Collapsed : Visibility.Visible;
+        foreach (Button link in WorkspaceLinks.Children)
+            link.Tag = Equals(link.CommandParameter, route);
+        Workspace.Visibility = route < 3 || route == 6 ? Visibility.Visible : Visibility.Collapsed;
+        Page.Visibility = route < 3 || route == 6 ? Visibility.Collapsed : Visibility.Visible;
+        if (route == 6)
+        {
+            Workspace.Content = new HuntHistoryView(ClientConfig.Config.Client.LastConfiguredGame.Value);
+            return;
+        }
+        if (Workspace.Content is HuntHistoryView) Workspace.Content = null;
         if (route < 3)
         {
             var settings = Settings;
@@ -175,6 +185,7 @@ public partial class MainBodyView
     private void Commands()
     {
         var entries = Enumerable.Range(0, 6).Select(i => new Command(T(i), () => Navigate(i))).ToList();
+        entries.Insert(1, new Command(HuntHistoryView.Label, () => Navigate(6)));
         var settings = Settings;
         foreach (var tab in settings.Categories.OfType<ConfigurationCategoryTab>())
         {

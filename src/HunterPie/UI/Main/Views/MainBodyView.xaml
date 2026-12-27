@@ -27,14 +27,14 @@
         </Grid.ColumnDefinitions>
         <Border Background="{DynamicResource Brushes.HunterPie.Background.Secondary}"
                 BorderBrush="{DynamicResource Brushes.HunterPie.Border}" BorderThickness="0,1,1,0">
-            <DockPanel LastChildFill="False">
+            <DockPanel>
                 <Button x:Name="CollapseRail" DockPanel.Dock="Top" Click="ToggleRail" Margin="6,8" Height="38"
                         Style="{DynamicResource Obsidian.Navigation}" ToolTip="Ctrl+B" AutomationProperties.Name="Ctrl+B">
                     <TextBlock Width="42" TextAlignment="Center" HorizontalAlignment="Left" FontFamily="Segoe MDL2 Assets" Text="&#xE700;" FontSize="16"/>
                 </Button>
-                <StackPanel x:Name="WorkspaceLinks" DockPanel.Dock="Top"/>
-                <Border DockPanel.Dock="Top" Margin="16,12" Height="1" Background="{DynamicResource Brushes.HunterPie.Border}"/>
-
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="WorkspaceLinks"/>
+                </ScrollViewer>
             </DockPanel>
         </Border>
         <Grid Grid.Column="1">
