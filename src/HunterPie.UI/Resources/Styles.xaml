@@ -559,8 +559,8 @@
 
 	<Style TargetType="{x:Type TabItem}">
 		<Setter Property="Background" Value="#171717" />
-		<Setter Property="Foreground" Value="#FF9C9C9C" />
-		<Setter Property="Opacity" Value="0.6" />
+		<Setter Property="Foreground" Value="{DynamicResource Brushes.HunterPie.Foreground.Secondary}" />
+		<Setter Property="Opacity" Value="1" />
 		<Setter Property="Template">
 			<Setter.Value>
 				<ControlTemplate TargetType="{x:Type TabItem}">

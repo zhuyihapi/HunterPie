@@ -3,6 +3,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:markup="clr-namespace:HunterPie.UI.Architecture.Markup;assembly=HunterPie.UI"
+             xmlns:diagnostics="clr-namespace:HunterPie.UI.Diagnostics;assembly=HunterPie.UI"
+             xmlns:buttons="clr-namespace:HunterPie.UI.Controls.Buttons;assembly=HunterPie.UI"
              xmlns:viewer="clr-namespace:HunterPie.UI.Controls.Viewer;assembly=HunterPie.UI"
              xmlns:viewModels="clr-namespace:HunterPie.UI.Logging.ViewModels"
              xmlns:local="clr-namespace:HunterPie.UI.Logging.Views"
@@ -10,19 +13,136 @@
              d:DesignHeight="450" 
              d:DesignWidth="800"
              d:DataContext="{d:DesignInstance viewModels:ConsoleViewModel}">
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="4,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,5,5,5"
+                            DataContext="{x:Static diagnostics:PerformanceLog.Current}">
+                    <buttons:Button Click="TogglePerformanceLog" Padding="8,2" ToolTip="{Binding Status}">
+                        <TextBlock VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="Debug"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                                            <Setter Property="Text" Value="● Stop"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource Brushes.HunterPie.Success}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding HasError}" Value="True">
+                                            <Setter Property="Text" Value="Retry Debug"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource Brushes.HunterPie.Error}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding RestartPending}" Value="True">
+                                            <Setter Property="Text" Value="Cancel restart"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </buttons:Button>
+                    <buttons:Button Click="OpenPerformanceLogs" Padding="8,2" Margin="4,0,0,0"
+                                    ToolTip="Open performance logs">
+                        <TextBlock Text="Logs" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
+                    </buttons:Button>
+                </StackPanel>
+
+            <TextBlock x:Name="Heading" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
+        </DockPanel>
+        <StackPanel DockPanel.Dock="Top" DataContext="{x:Static diagnostics:PerformanceLog.Current}"
+                    TextElement.Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}">
+            <StackPanel.Resources>
+                <BooleanToVisibilityConverter x:Key="ShowWhenTrue"/>
+            </StackPanel.Resources>
+            <DockPanel Margin="6,4" Visibility="{Binding IsRecording, Converter={StaticResource ShowWhenTrue}}">
+                <TextBlock Text="{Binding Elapsed}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <buttons:Button Click="MarkIncident" Padding="8,3" Margin="0,0,4,0" IsEnabled="{Binding CanMark}"
+                                ToolTip="Save the previous 10 minutes and next 30 seconds locally">
+                    <TextBlock Text="Mark incident"/>
+                </buttons:Button>
+                <buttons:Button Click="ProfileAllocations" Padding="8,3"
+                                ToolTip="Start or renew allocation profiling for 30 minutes">
+                    <TextBlock Text="{Binding ProfileAction}"/>
+                </buttons:Button>
+                <buttons:Button Click="DisableAllocations" Padding="8,3" Margin="4,0,0,0"
+                                Visibility="{Binding IsProfiling, Converter={StaticResource ShowWhenTrue}}">
+                    <TextBlock Text="End profile"/>
+                </buttons:Button>
+                <TextBlock Text="{x:Static diagnostics:PerformanceLog.Folder}" Margin="10,0,0,0"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           ToolTip="{x:Static diagnostics:PerformanceLog.Folder}"/>
+            </DockPanel>
+            <WrapPanel x:Name="RecordingModes" Margin="6,0,6,4" Visibility="{Binding IsRecording, Converter={StaticResource ShowWhenTrue}}">
+                <TextBlock Margin="0,0,16,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Text" Value="{markup:Localization '//Strings/Client/Settings/Setting[@Id=&quot;DEV_HUD_TRACE_OFF&quot;]'}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsTracing}" Value="True">
+                                    <Setter Property="Text" Value="{markup:Localization '//Strings/Client/Settings/Setting[@Id=&quot;DEV_HUD_TRACE_ON&quot;]'}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Margin="0,0,16,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Text" Value="{markup:Localization '//Strings/Client/Settings/Setting[@Id=&quot;DEV_ALLOCATIONS_OFF&quot;]'}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsProfiling}" Value="True">
+                                    <Setter Property="Text" Value="{markup:Localization '//Strings/Client/Settings/Setting[@Id=&quot;DEV_ALLOCATIONS_ON&quot;]'}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </WrapPanel>
+            <TextBlock Margin="6,0,6,4" TextWrapping="Wrap"
+                       Visibility="{Binding TraceOverride, Converter={StaticResource ShowWhenTrue}}">
+                <Run Text="{markup:Localization '//Strings/Client/Settings/Setting[@Id=&quot;DEV_HUD_TRACE_OVERRIDE&quot;]'}"/>
+                <Run Text="(HUNTERPIE_GAP_TRACE=1)"/>
+            </TextBlock>
+            <TextBlock Text="{Binding IncidentStatus}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding ProfileError}" TextWrapping="Wrap">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                            <Trigger Property="Text" Value="">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <TextBlock Text="{Binding Status}" TextWrapping="Wrap"
+                       Visibility="{Binding HasError, Converter={StaticResource ShowWhenTrue}}"/>
+        </StackPanel>
+
+
+        <Border DockPanel.Dock="Top" Margin="4,8" Background="{DynamicResource Brushes.HunterPie.Background.Secondary}" Padding="14" CornerRadius="8">
+            <StackPanel>
+                <TextBlock x:Name="Stats" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"/>
+                <Polyline x:Name="History" Height="52" Margin="0,10,0,0" Stretch="Fill" StrokeThickness="2" Stroke="{DynamicResource Brushes.HunterPie.Accent}"/>
+            </StackPanel>
+        </Border>
+        <DockPanel DockPanel.Dock="Top" Margin="4,6">
+            <CheckBox x:Name="Follow" DockPanel.Dock="Right" Margin="12,0" VerticalAlignment="Center" Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}" IsChecked="True"/>
+            <ComboBox x:Name="Level" DockPanel.Dock="Right" Margin="8,0" Width="110"/>
+            <TextBox x:Name="Filter" Padding="6"/>
+        </DockPanel>
     <Border BorderBrush="{DynamicResource Brushes.HunterPie.Border}"
             Background="{DynamicResource Brushes.HunterPie.Background.Primary}"
             BorderThickness="1"
             Margin="5,5,5,8"
             CornerRadius="5">
-        <ListBox ItemsSource="{Binding Logs, Mode=OneTime}"
+        <ListBox x:Name="Lines"
                  Background="Transparent"
                  BorderThickness="0"
                  VirtualizingPanel.ScrollUnit="Pixel"
-                 VirtualizingPanel.VirtualizationMode="Standard">
+                 VirtualizingPanel.VirtualizationMode="Recycling">
             <ListBox.Template>
                 <ControlTemplate>
-                    <viewer:SmoothScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <viewer:SmoothScrollViewer CanContentScroll="True" HorizontalScrollBarVisibility="Disabled">
                         <ItemsPresenter Margin="5"/>
                     </viewer:SmoothScrollViewer>
                 </ControlTemplate>
@@ -35,4 +155,5 @@
             </ListBox.ItemTemplate>
         </ListBox>
     </Border>
+    </DockPanel>
 </UserControl>

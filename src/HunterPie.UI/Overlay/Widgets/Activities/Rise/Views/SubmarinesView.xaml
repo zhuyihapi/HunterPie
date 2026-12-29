@@ -14,7 +14,7 @@
     <Border BorderThickness="1,1,1,0"
             BorderBrush="{StaticResource Gray}"
             Background="{Binding Source={StaticResource Gray@100}, Converter={StaticResource BrushOpacityConverter}, ConverterParameter={StaticResource Widgets.Background.Opacity}}"
-            CornerRadius="5,5,0,0">
+            CornerRadius="7,7,0,0">
         <ItemsControl ItemsSource="{Binding Submarines, Mode=OneWay}"
                       d:ItemsSource="{d:SampleData ItemCount=3}">
             <ItemsControl.ItemsPanel>

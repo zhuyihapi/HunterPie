@@ -15,6 +15,7 @@ namespace HunterPie.Features.Settings.ViewModels;
 
 internal class SettingsViewModel : ViewModel
 {
+    private bool _modified;
     private string _query = string.Empty;
     private readonly Dictionary<GameProcessType, ObservableCollection<IConfigurationCategory>> _configurations = new();
     private readonly Func<GameProcessType, ObservableCollection<ConfigurationCategoryGroup>> _build;
@@ -39,16 +40,18 @@ internal class SettingsViewModel : ViewModel
         NavigateToFirstTab();
     }
 
-    public void Search(string query)
+    public void Search(string query, bool modified = false)
     {
         _query = query;
+        _modified = modified;
         var properties = Categories.OfType<ConfigurationCategoryTab>()
             .SelectMany(tab => tab.Category.Groups)
             .SelectMany(group => group.Properties)
             .OfType<ConfigurationPropertyViewModel>();
 
         foreach (var property in properties)
-            property.IsMatch = query.Length == 0 || SearchEngine.IsMatch($"{property.Name} {property.Description}", query);
+            property.IsMatch = (!modified || property.Modified?.Invoke() == true) &&
+                (query.Length == 0 || SearchEngine.IsMatch($"{property.Name} {property.Description}", query));
     }
 
     public void ChangeSettingsGroup()
@@ -59,7 +62,7 @@ internal class SettingsViewModel : ViewModel
             return;
 
         Categories = newCategories;
-        Search(_query);
+        Search(_query, _modified);
         NavigateToFirstTab();
     }
 
@@ -84,7 +87,7 @@ internal class SettingsViewModel : ViewModel
 
     public void ClearSearch()
     {
-        if (_query.Length != 0)
+        if (_query.Length != 0 || _modified)
             Search(string.Empty);
     }
 

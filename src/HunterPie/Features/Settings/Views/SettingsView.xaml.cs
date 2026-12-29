@@ -1,8 +1,7 @@
 ﻿using HunterPie.Features.Settings.ViewModels;
 using HunterPie.UI.Controls.TextBox.Events;
-using HunterPie.UI.Diagnostics;
+using HunterPie.UI.Main.Views;
 using System;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -20,6 +19,8 @@ public partial class SettingsView : UserControl
     public SettingsView()
     {
         InitializeComponent();
+        Modified.Content = StudioText.T(24);
+        Reset.Content = StudioText.T(9);
         _searchTimer.Tick += ApplySearch;
         Loaded += (_, _) =>
         {
@@ -28,7 +29,7 @@ public partial class SettingsView : UserControl
                 if (_pendingQuery.Length == 0)
                     vm.ClearSearch();
                 else
-                    vm.Search(_pendingQuery);
+                    vm.Search(_pendingQuery, Modified.IsChecked == true);
             }
         };
         Unloaded += (_, _) =>
@@ -37,6 +38,14 @@ public partial class SettingsView : UserControl
             if (DataContext is SettingsViewModel vm)
                 vm.ClearSearch();
         };
+    }
+
+    internal void SetQuery(string query)
+    {
+        Modified.IsChecked = false;
+        SearchBox.SetQuery(query);
+        _pendingQuery = query;
+        ApplySearch(this, EventArgs.Empty);
     }
 
     private void OnSearchTextChanged(object? sender, SearchTextChangedEventArgs e)
@@ -53,34 +62,22 @@ public partial class SettingsView : UserControl
     {
         _searchTimer.Stop();
         if (DataContext is SettingsViewModel vm)
-            vm.Search(_pendingQuery);
+            vm.Search(_pendingQuery, Modified.IsChecked == true);
     }
 
-    private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    private void FilterModified(object sender, RoutedEventArgs e) => ApplySearch(sender, e);
+
+    private void ResetCategory(object sender, RoutedEventArgs e)
     {
-        if (DataContext is SettingsViewModel vm)
-            vm.ChangeSettingsGroup();
-    }
-
-    private void TogglePerformanceLog(object sender, RoutedEventArgs e) => PerformanceLog.Current.Toggle();
-
-    private void MarkIncident(object sender, RoutedEventArgs e) => PerformanceLog.Current.MarkIncident();
-
-    private void ProfileAllocations(object sender, RoutedEventArgs e) => PerformanceLog.Current.Profile(true);
-
-    private void DisableAllocations(object sender, RoutedEventArgs e) => PerformanceLog.Current.Profile(false);
-
-    private void OpenPerformanceLogs(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            Directory.CreateDirectory(PerformanceLog.Folder);
-            HunterPie.Core.System.BrowserService.OpenFolder(PerformanceLog.Folder);
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(ex.Message, "Performance logs");
-        }
+        if (DataContext is not SettingsViewModel vm || vm.CurrentTabIndex < 0 ||
+            vm.Categories[vm.CurrentTabIndex] is not ConfigurationCategoryTab tab) return;
+        if (MessageBox.Show(tab.Category.Name + " → " + StudioText.T(23) + "?", StudioText.T(9),
+            MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        foreach (var group in tab.Category.Groups)
+            foreach (var row in group.Properties)
+                if (row is HunterPie.UI.Settings.ViewModels.ConfigurationPropertyViewModel property)
+                    property.ResetValue?.Invoke();
+        ApplySearch(sender, e);
     }
 
     private void OnTitleClick(object sender, MouseButtonEventArgs e)

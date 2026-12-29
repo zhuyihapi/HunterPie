@@ -49,12 +49,15 @@ public class ConfigurationAdapter(
             return BuildCategory(parentType, parent, game);
 
         PropertyInfo[] parentProperties = parentType.GetProperties();
+        var overlayDefaults = parent is HunterPie.Core.Client.Configuration.OverlayConfig
+            ? Activator.CreateInstance(parent.GetType()) : null;
 
         ConfigurationCategory[] AdaptCategory(PropertyInfo property)
         {
             return BuildCategory(
                 categoryType: property.PropertyType,
                 category: property.GetValue(parent),
+                defaults: overlayDefaults == null ? null : property.GetValue(overlayDefaults),
                 game: game
             );
         }
@@ -63,7 +66,7 @@ public class ConfigurationAdapter(
                                .ToArray();
     }
 
-    private ConfigurationCategory[] BuildCategory(Type categoryType, object? category, GameProcessType game)
+    private ConfigurationCategory[] BuildCategory(Type categoryType, object? category, GameProcessType game, object? defaults = null)
     {
         if (category is null)
             return Array.Empty<ConfigurationCategory>();
@@ -85,6 +88,8 @@ public class ConfigurationAdapter(
 
         LocalizationData localization = _localizationRepository.FindBy(DEFAULT_SETTING_LOCALIZATION_PATH.Format(configurationAttribute.Name));
 
+        if (defaults == null && category.GetType().GetConstructor(Type.EmptyTypes) != null)
+            defaults = Activator.CreateInstance(category.GetType());
         List<ConfigurationCategory> categories = new();
         List<IConfigurationProperty> configurationProperties = new();
         PropertyInfo[] properties = categoryType.GetProperties();
@@ -145,6 +150,23 @@ public class ConfigurationAdapter(
             if (BuildProperty(propertyType, data, game) is not { } configurationProperty)
                 continue;
 
+            if (configurationProperty is ViewModels.ConfigurationPropertyViewModel row &&
+                defaults != null && property.GetValue(defaults) is { } baseline)
+            {
+                row.Source = propertyValue;
+                // Keep the observable objects alive so the HUD and persistence bindings stay attached.
+                var fields = new[] { "Value", "Current", "KeyCombo", "X", "Y" }
+                    .Select(name => propertyValue.GetType().GetProperty(name))
+                    .Where(field => field?.SetMethod?.IsPublic == true &&
+                        (field.PropertyType.IsPrimitive || field.PropertyType.IsEnum || field.PropertyType == typeof(string)))
+                    .Select(field => (Field: field!, Default: field!.GetValue(baseline))).ToArray();
+                row.Modified = () => fields.Any(f => !Equals(f.Field.GetValue(propertyValue), f.Default));
+                row.ResetValue = () =>
+                {
+                    foreach (var f in fields)
+                        if (!Equals(f.Field.GetValue(propertyValue), f.Default)) f.Field.SetValue(propertyValue, f.Default);
+                };
+            }
             configurationProperties.Add(configurationProperty);
         }
 
@@ -163,7 +185,7 @@ public class ConfigurationAdapter(
                 Icon: configurationAttribute.Icon,
                 CategoryGroup: categoryGroupName,
                 Groups: observableGroups
-            )
+            ) { Source = category }
         );
 
         return categories.ToArray();

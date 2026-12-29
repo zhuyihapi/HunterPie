@@ -132,6 +132,8 @@ internal static partial class Program
         CheckSidebar();
         CheckLocalToast();
         CheckNavigation();
+        CheckStudio();
+        if (Environment.GetEnvironmentVariable("HUNTERPIE_STUDIO") == "1") return;
         CheckOverlay();
         CheckHudTiming();
         CheckMonsterSelection();

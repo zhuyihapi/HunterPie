@@ -22,7 +22,7 @@
     <Grid>
         <Border Background="{Binding Source={StaticResource Gray@300}, Converter={StaticResource BrushOpacityConverter}, ConverterParameter={StaticResource Widgets.Background.Opacity}}"
                 BorderBrush="{Binding Source={StaticResource Gray@50}, Converter={StaticResource BrushOpacityConverter}, ConverterParameter={StaticResource Widgets.Background.Opacity}}"
-                CornerRadius="5"
+                CornerRadius="7"
                 BorderThickness="2">
             <Grid>
                 <image:Icon d:Image="{StaticResource Icons.Tools.Mantle}"

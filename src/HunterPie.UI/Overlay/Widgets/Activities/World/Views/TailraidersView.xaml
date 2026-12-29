@@ -22,7 +22,7 @@
     </UserControl.Resources>
     <Border BorderBrush="{StaticResource Gray}"
             BorderThickness="1"
-            CornerRadius="5"
+            CornerRadius="7"
             Background="{Binding Source={StaticResource Gray@200}, Converter={StaticResource BrushOpacityConverter}, ConverterParameter={StaticResource Widgets.Background.Opacity}}">
         <Grid>
             <Grid.ColumnDefinitions>

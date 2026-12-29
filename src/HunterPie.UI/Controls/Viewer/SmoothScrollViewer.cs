@@ -40,6 +40,13 @@ public class SmoothScrollViewer : ScrollViewer
         if (_isScrolling && target == _totalOffset)
             return;
 
+        if (TryFindResource("Obsidian.ReducedMotion") is true)
+        {
+            BeginAnimation(CurrentOffsetProperty, null);
+            _isScrolling = false;
+            CurrentOffset = target;
+            return;
+        }
         _totalOffset = target;
         _isScrolling = true;
         var animation = new DoubleAnimation(start, target, TimeSpan.FromMilliseconds(120))

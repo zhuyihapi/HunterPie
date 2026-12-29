@@ -79,7 +79,7 @@
           Visibility="{Binding IsChatOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
         <Border BorderThickness="1"
                 BorderBrush="{StaticResource Brushes.HunterPie.Accent.Transparent}"
-                CornerRadius="5"
+                CornerRadius="7"
                 Padding="5">
             <TabControl ItemsSource="{Binding Categories, Mode=OneWay}"
                         ItemTemplate="{StaticResource HeaderTemplate}"

@@ -39,14 +39,14 @@
 		        BorderBrush="{StaticResource Gray}"
 		        BorderThickness="1,1,1,0"
 		        Background="{Binding Source={StaticResource Gray@300}, Converter={StaticResource BrushOpacityConverter}, ConverterParameter={StaticResource Widgets.Background.Opacity}}"
-		        CornerRadius="5,5,0,0">
+		        CornerRadius="7,7,0,0">
 			<UniformGrid Rows="1">
 				<!--  Time Elapsed  -->
 				<StackPanel Orientation="Horizontal">
 					<image:Icon Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
 					            Height="18"
 					            Margin="5"
-					            Foreground="{StaticResource White@400}"
+					            Foreground="{StaticResource White@300}"
 					            Image="{StaticResource ICON_STOPWATCH}" />
 					<TextBlock VerticalAlignment="Center"
 					           d:Text="00:00:00"
@@ -63,7 +63,7 @@
 					<image:Icon Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
 					            Height="18"
 					            Margin="5"
-					            Foreground="{StaticResource White@400}"
+					            Foreground="{StaticResource White@300}"
 					            Image="{StaticResource ICON_SKULL}" />
 					<TextBlock VerticalAlignment="Center"
 					           d:Text="1/3"
@@ -88,7 +88,7 @@
 		        BorderThickness="1,0,1,1"
 		        Margin="0,0,0,1"
 		        Background="{Binding Source={StaticResource Gray@200}, Converter={StaticResource BrushOpacityConverter}, ConverterParameter={StaticResource Widgets.Background.Opacity}}"
-		        CornerRadius="0,0,5,5">
+		        CornerRadius="0,0,7,7">
 			<ItemsControl ItemsSource="{Binding Players, Mode=OneTime}">
 				<ItemsControl.ItemsPanel>
 					<ItemsPanelTemplate>
@@ -128,7 +128,7 @@
 		        Margin="0,1"
 		        Padding="2"
 		        Background="{Binding Source={StaticResource Gray@300}, Converter={StaticResource BrushOpacityConverter}, ConverterParameter={StaticResource Widgets.Background.Opacity}}"
-		        CornerRadius="5"
+		        CornerRadius="7"
 		        Visibility="{Binding Config.ShouldShowPlots.Value, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
 			<wpf:CartesianChart Height="120"
 			                    DataTooltip="{x:Null}"

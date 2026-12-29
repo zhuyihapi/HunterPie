@@ -58,6 +58,17 @@ public partial class HeaderView : UserControl
     private void OnMinimizeClick(object sender, RoutedEventArgs e) =>
         RaiseEvent(new RoutedEventArgs(MinimizeClickEvent, this));
 
-    private void OnMouseLeftDown(object sender, MouseButtonEventArgs e) =>
-        RaiseEvent(new RoutedEventArgs(DragStartEvent, this));
+    private void Maximize(object sender, RoutedEventArgs e)
+    {
+        Window window = Window.GetWindow(this);
+        window.WindowState = window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    private void OnMouseLeftDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+            Maximize(sender, e);
+        else if (Window.GetWindow(this).WindowState == WindowState.Normal)
+            RaiseEvent(new RoutedEventArgs(DragStartEvent, this));
+    }
 }

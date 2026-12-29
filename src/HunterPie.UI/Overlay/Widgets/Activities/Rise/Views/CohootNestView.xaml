@@ -15,7 +15,7 @@
         <brushes:BrushOpacityConverter x:Key="BrushOpacityConverter"/>
     </UserControl.Resources>
     <Border Background="{Binding Source={StaticResource Gray@50}, Converter={StaticResource BrushOpacityConverter}, ConverterParameter={StaticResource Widgets.Background.Opacity}}"
-            CornerRadius="5">
+            CornerRadius="7">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="1*"/>

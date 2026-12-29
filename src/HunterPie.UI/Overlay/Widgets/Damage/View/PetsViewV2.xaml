@@ -19,7 +19,7 @@
 	<Border BorderBrush="{StaticResource Gray}"
 	        BorderThickness="1"
 	        Background="{Binding Source={StaticResource Gray@200}, Converter={StaticResource BrushOpacityConverter}, ConverterParameter={StaticResource Widgets.Background.Opacity}}"
-	        CornerRadius="5">
+	        CornerRadius="7">
 		<Grid>
 			<Grid.RowDefinitions>
 				<RowDefinition Height="20" />
@@ -51,9 +51,9 @@
 				           FontSize="13"
 				           FontWeight="Medium"
 				           Foreground="{StaticResource White@50}">
-					<Run FontSize="10"
+					<Run FontSize="11"
 					     FontWeight="SemiBold"
-					     Foreground="{StaticResource White@400}"
+					     Foreground="{StaticResource White@300}"
 					     Text="DMG" />
 					<Run d:Text="20,000"
 					     Text="{Binding TotalDamage, Mode=OneWay, StringFormat={}{0:N0}}" />

@@ -31,14 +31,14 @@
                 BorderThickness="1"
                 BorderBrush="{Binding Source={StaticResource Gray}, Converter={StaticResource BrushOpacityConverter}, ConverterParameter={StaticResource Widgets.Background.Opacity}}"
                 Background="{Binding Source={StaticResource Gray@100}, Converter={StaticResource BrushOpacityConverter}, ConverterParameter={StaticResource Widgets.Background.Opacity}}"
-                CornerRadius="5"/>
+                CornerRadius="7"/>
 
         <!-- Mantle icon -->
         <Border Grid.Column="0"
                 BorderThickness="1"
                 BorderBrush="{StaticResource Gray}"
                 Background="{Binding Source={StaticResource Gray@300}, Converter={StaticResource BrushOpacityConverter}, ConverterParameter={StaticResource Widgets.Background.Opacity}}"
-                CornerRadius="5">
+                CornerRadius="7">
             <image:Icon d:Image="{StaticResource Icons.Tools.Mantle}"
                         Image="{Binding Id, Mode=OneWay, Converter={StaticResource SpecializedToolTypeToIconConverter}}"
                         Foreground="{Binding Id, Mode=OneWay, Converter={StaticResource SpecializedToolToColorConverter}}"

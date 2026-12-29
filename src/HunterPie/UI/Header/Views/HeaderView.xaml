@@ -24,13 +24,13 @@
 			            Image="{DynamicResource ICON_ADMINISTRATOR}"
 			            Visibility="{Binding IsAdmin, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
 			<image:Icon Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
-			            Padding="8"
-			            Foreground="{DynamicResource Brushes.HunterPie.Foreground.Tertiary}"
+			            Padding="9" Margin="6,0,0,0"
+			            Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}"
 			            Image="{DynamicResource ICON_HUNTERPIE}" />
 			<TextBlock VerticalAlignment="Center"
-			           FontSize="13"
+			           FontSize="16"
 			           FontWeight="Light"
-			           Foreground="{DynamicResource Brushes.HunterPie.Foreground.Tertiary}">
+			           Foreground="{DynamicResource Brushes.HunterPie.Foreground.Primary}">
 				<Run FontWeight="Medium"
 				     Text="Hunter" /><Run Text="Pie" />
 				<Run d:Text="v2.10.0.0"
@@ -55,7 +55,11 @@
 			<buttons:Button Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
 			                Margin="2"
 			                Padding="0"
-			                BackgroundHover="{DynamicResource Red@700}"
+			                Click="Maximize" CornerRadius="5"
+                            FontFamily="Segoe MDL2 Assets" Content="&#xE922;"
+                            Foreground="{DynamicResource Brushes.HunterPie.Foreground.Secondary}"/>
+            <buttons:Button Width="38" Margin="2" Padding="0"
+                            BackgroundHover="{DynamicResource Red@700}"
 			                Click="OnCloseClick"
 			                CornerRadius="5"
 			                Foreground="{DynamicResource Brushes.HunterPie.Foreground.Secondary}"

@@ -31,9 +31,11 @@ internal class SettingsSideBarViewModel : ViewModel, ISideBarViewModel
         _settingsFactory = settingsFactory;
     }
 
+    internal SettingsViewModel Current => _settingsFactory.CreateFull(ClientConfig.Config.Client.LastConfiguredGame);
+
     public Task ExecuteAsync()
     {
-        _bodyNavigator.Navigate(_settingsFactory.CreateFull(ClientConfig.Config.Client.LastConfiguredGame));
+        _bodyNavigator.Navigate(Current);
         return Task.CompletedTask;
     }
 }

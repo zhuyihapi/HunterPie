@@ -46,6 +46,12 @@ public partial class SearchTextBox : UserControl
         DataContext = this;
     }
 
+    public void SetQuery(string query)
+    {
+        IsPlaceholderVisible = query.Length == 0;
+        SearchText.Value = IsPlaceholderVisible ? SearchPlaceholder : query;
+    }
+
     private void OnTextChanged(object sender, TextChangedEventArgs e)
     {
         if (!IsPlaceholderVisible)

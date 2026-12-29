@@ -141,8 +141,15 @@ public sealed class PerformanceLog : Bindable
         }
     }
 
-    public void SetGame(GameProcessType? game, IGame? instance = null) =>
+    public string CurrentGame => _game.Name;
+
+    public event EventHandler<GameProcessType>? GameAttached;
+
+    public void SetGame(GameProcessType? game, IGame? instance = null)
+    {
         _game = new(game?.ToString() ?? "None", instance);
+        if (game.HasValue) GameAttached?.Invoke(this, game.Value);
+    }
 
     private WidgetView? _monsterWidget;
     public void SetMonsterWidget(WidgetView? view)

@@ -37,7 +37,7 @@
             <Border Background="{Binding Source={StaticResource Gray@200}, Converter={StaticResource BrushOpacityConverter}, ConverterParameter={StaticResource Widgets.Background.Opacity}}"
                     BorderBrush="{StaticResource Gray}"
                     BorderThickness="1"
-                    CornerRadius="0,0,5,5"
+                    CornerRadius="0,0,7,7"
                     Padding="2">
                 <TextBlock VerticalAlignment="Center"
                            HorizontalAlignment="Stretch"
